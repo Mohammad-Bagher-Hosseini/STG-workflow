@@ -1,1 +1,14 @@
-{"description": "Marketplace for the Spec-Test-Gate workflow plugin.", "name": "spec-test-gate-marketplace", "owner": {"name": "STG-workflow"}, "plugins": [{"description": "User-owned spec, test-first gates, task-by-task implementation and mutation audit.", "name": "spec-test-gate", "source": "./plugins/spec-test-gate"}]}
+{
+  "description": "Marketplace for the Spec-Test-Gate v2.0 workflow plugin.",
+  "name": "spec-test-gate-marketplace",
+  "owner": {
+    "name": "STG-workflow"
+  },
+  "plugins": [
+    {
+      "description": "User-owned spec, dynamic mode-driven test-first gates, isolated subagent orchestration, and mutation audit.",
+      "name": "spec-test-gate",
+      "source": "./plugins/spec-test-gate"
+    }
+  ]
+}
