@@ -1,0 +1,11 @@
+{
+  "platform": "claude",
+  "displayName": "Claude Code",
+  "inheritsFrom": "../../core/manifest.json",
+  "capabilitiesFile": "capabilities.md",
+  "outputDir": "../../plugins/spec-test-gate",
+  "manifestOut": ".claude-plugin/plugin.json",
+  "commandDir": "commands",
+  "agentDir": "agents",
+  "skillOut": "skills/spec-test-gate/SKILL.md"
+}

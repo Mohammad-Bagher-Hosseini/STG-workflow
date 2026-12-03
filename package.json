@@ -1,16 +1,23 @@
 {
   "name": "dsh-spec-test-gate",
-  "version": "1.8.0",
-  "description": "Spec-Test-Gate (STG) for DeepSeek Harness: user-owned spec, test-first gates, task-by-task Red-to-Green implementation, and mutation audit — via /stg slash commands + spec-test-gate skill.",
+  "version": "2.0.0",
+  "description": "Spec-Test-Gate (STG) v2.0: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with user-owned spec, dynamic test modes, isolated subagent orchestration, and mutation audit.",
   "type": "module",
   "main": "lib/index.js",
   "icon": "./assets/icon.png",
+  "scripts": {
+    "sync": "node scripts/sync-adapters.mjs",
+    "sync:check": "node scripts/sync-adapters.mjs --check"
+  },
   "exports": {
     ".": "./lib/index.js",
     "./package.json": "./package.json"
   },
   "files": [
+    "core",
+    "adapters",
     "lib",
+    "scripts",
     "cordis.patch.yml",
     "assets",
     "plugins/spec-test-gate",
@@ -21,11 +28,14 @@
     "deepseek-harness",
     "dsh",
     "dsh-plugin",
+    "claude-code",
+    "google-antigravity",
     "spec-test-gate",
     "tdd",
     "skill",
     "slash-command",
     "test-first",
+    "subagents",
     "mutation-testing"
   ],
   "license": "MIT",
