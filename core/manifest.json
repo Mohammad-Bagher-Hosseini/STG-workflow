@@ -1,0 +1,134 @@
+{
+  "name": "spec-test-gate",
+  "displayName": "Spec-Test-Gate",
+  "version": "2.0.0",
+  "description": "User-owned spec, dynamic mode-driven test-first gates, isolated subagent orchestration, and mutation audit.",
+  "author": {
+    "name": "STG-workflow"
+  },
+  "icon": "./icon.png",
+  "stateDir": ".agents/stg",
+  "stackEnvPath": ".agents/stg/stack.env",
+  "modesDir": ".agents/stg/modes",
+  "rulesFile": "rules/workflow.md",
+  "capabilities": [
+    "UI.AskInteractive",
+    "Runtime.SpawnSubagent",
+    "Command.Register"
+  ],
+  "presets": {
+    "lite": {
+      "description": "Fast unit-only happy-path loop with coarse tasks and optional audit.",
+      "STG_MODE": "lite",
+      "STG_TEST_LAYERS": "L1",
+      "STG_QUADRANTS": "Q1",
+      "STG_TASK_GRANULARITY": "coarse",
+      "STG_AUDIT_REQUIRED": "false"
+    },
+    "standard": {
+      "description": "Balanced Unit + API coverage on Happy and Failure paths with balanced tasks.",
+      "STG_MODE": "standard",
+      "STG_TEST_LAYERS": "L1,L2",
+      "STG_QUADRANTS": "Q1,Q4",
+      "STG_TASK_GRANULARITY": "balanced",
+      "STG_AUDIT_REQUIRED": "false"
+    },
+    "full": {
+      "description": "Maximum rigor: L1 Unit + L2 API + L3 E2E across all 4 quadrants with atomic tasks and mandatory mutation audit.",
+      "STG_MODE": "full",
+      "STG_TEST_LAYERS": "L1,L2,L3",
+      "STG_QUADRANTS": "Q1,Q2,Q3,Q4",
+      "STG_TASK_GRANULARITY": "atomic",
+      "STG_AUDIT_REQUIRED": "true"
+    }
+  },
+  "commands": [
+    {
+      "id": "init",
+      "name": "stg-init",
+      "description": "Interactively configure .agents/stg/stack.env variables for the target project (no hardcoded framework templates).",
+      "argumentHint": "[--force]",
+      "phaseFile": "phases/init.md",
+      "kickoff": "Follow Phase: init from the spec-test-gate core bundle. Inspect the project only for suggestions, then ask the user interactively (via UI.AskInteractive, or numbered text fallback) for the STG workflow variables and write .agents/stg/stack.env. Never write outside .agents/stg/ and never touch AGENTS.md."
+    },
+    {
+      "id": "mode",
+      "name": "stg-mode",
+      "description": "Inspect, switch, or create custom STG test/task rigor modes (lite, standard, full, or named custom profiles in .agents/stg/modes/).",
+      "argumentHint": "[list | <preset|custom-name> | create <name>]",
+      "phaseFile": "phases/mode.md",
+      "kickoff": "Follow Phase: mode from the spec-test-gate core bundle. Allow switching between built-in presets (lite, standard, full) and custom profiles stored under .agents/stg/modes/<name>.env, or creating a new custom profile interactively via UI.AskInteractive and updating .agents/stg/stack.env."
+    },
+    {
+      "id": "spec",
+      "name": "stg",
+      "description": "Start an STG epic: user writes the spec, AI interrogates with N / N.M numbering, user decomposes into tasks with per-task summaries and isolated prompts.",
+      "argumentHint": "[optional context]",
+      "phaseFile": "phases/spec.md",
+      "kickoff": "Follow Phase: spec (Phase 0 + Phase 1) from the spec-test-gate core bundle. NEVER write the spec for the user. Interrogate with QUESTION [N]:, linked SUGGESTION [N.M]:, and standalone SUGGESTION [S-K]: using UI.AskInteractive when available. After spec approval and task decomposition respecting stack.env mode settings, write .agents/stg/<slug>/task_queue.md including per-task Summary and isolated Test Author / Implementer prompts."
+    },
+    {
+      "id": "test",
+      "name": "stg-test",
+      "description": "Stage failing Red tests for active layers via isolated test-author subagents (single task with review by default, or all tasks with --no-review).",
+      "argumentHint": "[T-01] [--epic slug] [--no-review]",
+      "phaseFile": "phases/test.md",
+      "kickoff": "Follow Phase: test (Phase 2) from the spec-test-gate core bundle. Enforce Single-Task Scope Lock in gated mode (ONE task only; never batch unless --no-review or STG_REVIEW_MODE=no-review). Act as orchestrator: spawn an isolated test-author subagent per task using Runtime.SpawnSubagent with ONLY that task's isolated prompt (or fall back to fresh-chat handoff if subagents are unavailable). Verify pure behavioral Red across all active STG_TEST_LAYERS with empty stubs only."
+    },
+    {
+      "id": "implement",
+      "name": "stg-implement",
+      "description": "Implement Red tasks to Green via isolated implementer subagents (task-by-task with review by default, or continuous with --no-review).",
+      "argumentHint": "[--epic slug] [--no-review]",
+      "phaseFile": "phases/implement.md",
+      "kickoff": "Follow Phase: implement (Phase 3) from the spec-test-gate core bundle. FIRST enforce Active-Layers-Red Gate (no bypass): refuse any task missing Red in any active STG_TEST_LAYERS layer. Act as orchestrator: spawn an isolated implementer subagent per task using Runtime.SpawnSubagent with ONLY that task's isolated Implementer Prompt and frozen test paths (or fall back to fresh-chat handoff if subagents are unavailable). Keep test files frozen and changes uncommitted."
+    },
+    {
+      "id": "audit",
+      "name": "stg-audit",
+      "description": "Run mutation audit and final All-Green verification across active test layers.",
+      "argumentHint": "[--epic slug]",
+      "phaseFile": "phases/audit.md",
+      "kickoff": "Follow Phase: audit (Phase 4) from the spec-test-gate core bundle using the auditor agent contract: inject controlled temporary mutations (or run MUTATION_CMD), verify active test layers fail on faults and flag mirage tests, cleanly revert, and report final All-Green status per active layer."
+    },
+    {
+      "id": "clean",
+      "name": "stg-clean",
+      "description": "Remove STG project state under .agents/stg/ (stack.env, one epic, a custom mode, or all). Always confirms first.",
+      "argumentHint": "[--epic slug | --mode name | --all]",
+      "phaseFile": "phases/clean.md",
+      "kickoff": "Follow Phase: clean from the spec-test-gate core bundle. Preview the exact target inside .agents/stg/, HALT for explicit user confirmation, then remove only the confirmed target. Never touch plugin files, AGENTS.md, source code, or tests."
+    }
+  ],
+  "agents": [
+    {
+      "id": "orchestrator",
+      "file": "agents/orchestrator.md",
+      "description": "Lightweight workflow coordinator that enforces gates, manages .agents/stg/<slug>/task_queue.md, and spawns isolated per-task subagents without writing production or test code itself."
+    },
+    {
+      "id": "spec-reviewer",
+      "file": "agents/spec-reviewer.md",
+      "description": "Socratic spec interrogator (Phase 0 + Phase 1). Never writes specs for the user; interrogates with N / N.M / S-K numbering and authors per-task summaries and isolated prompts after approval."
+    },
+    {
+      "id": "test-author",
+      "file": "agents/test-author.md",
+      "description": "Isolated TDD test author (Phase 2 worker). Receives ONLY one task's prompt, writes failing tests for active layers plus minimal empty stubs, verifies pure behavioral Red, and writes zero production logic."
+    },
+    {
+      "id": "implementer",
+      "file": "agents/implementer.md",
+      "description": "Isolated clean-code implementer (Phase 3 worker). Receives ONLY one task's prompt and frozen test paths, writes minimal production code to turn active Red layers Green, and never edits tests."
+    },
+    {
+      "id": "auditor",
+      "file": "agents/auditor.md",
+      "description": "Adversarial quality auditor (Phase 4). Mutation-tests core invariants across active test layers, flags mirage tests, restores clean code, and verifies final All-Green."
+    }
+  ],
+  "templates": [
+    "templates/stack.env.template",
+    "templates/task_queue.md"
+  ]
+}
