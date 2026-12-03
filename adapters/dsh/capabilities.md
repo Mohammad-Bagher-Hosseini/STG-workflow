@@ -1,0 +1,5 @@
+## Platform Capability Binding (DeepSeek Harness)
+
+- **`UI.AskInteractive`:** Use DeepSeek Harness's interactive question/elicitation tool whenever available in the active profile to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When no interactive prompt tool is active, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
+- **`Runtime.SpawnSubagent`:** Use DeepSeek Harness's subagent / child-agent dispatch tool if enabled in the current profile, passing ONLY the isolated per-task prompt from Section 3 of `.agents/stg/<slug>/task_queue.md` and `.agents/stg/stack.env` commands. If subagent spawning is unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a clean new chat.
+- **`Command.Register`:** `lib/index.js` dynamically reads `core/manifest.json` at runtime and registers every canonical slash command (`/stg-init`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean`) with zero duplication.

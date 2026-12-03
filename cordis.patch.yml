@@ -1,13 +1,15 @@
-# dsh-spec-test-gate — Spec-Test-Gate workflow for DeepSeek Harness.
+# dsh-spec-test-gate — Spec-Test-Gate v2.0 workflow for DeepSeek Harness.
 #
-# What you get after install:
-#   /stg           Start STG Phase 0+1 (you write the spec, AI interrogates, you decompose into tasks).
-#   /stg-init      Write .agents/stack.env toolchain config  (mirrors /spec-test-gate:init).
-#   /stg-step      Stage L1+L2+L3 failing tests for ONE task (mirrors /spec-test-gate:step-task).
-#   /stg-implement Implement tasks one by one from the final spec (mirrors /spec-test-gate:implement).
-#   /stg-audit     Mutation audit + final Green validation (mirrors /spec-test-gate:audit).
-#   /stg-clean     Remove STG project state under .agents/ (mirrors /spec-test-gate:clean).
-#   skill          The "spec-test-gate" skill with the full workflow rules (use the skill tool to load it).
+# All command names, descriptions, hints, and workflow text are inherited
+# dynamically at runtime from core/manifest.json + core/ + adapters/dsh/:
+#   /stg-init       Interactively configure .agents/stg/stack.env variables.
+#   /stg-mode       Switch or create STG rigor modes (lite, standard, full, custom).
+#   /stg            Start an epic (Phase 0+1: user spec, N/N.M interrogation, tasks + prompts).
+#   /stg-test       Stage failing Red tests via isolated subagents (gated or --no-review).
+#   /stg-implement  Implement Red tasks to Green via isolated subagents (gated or --no-review).
+#   /stg-audit      Mutation audit + final All-Green validation across active layers.
+#   /stg-clean      Safely remove STG project state under .agents/stg/.
+#   skill           The "spec-test-gate" skill carrying the complete core bundle.
 #
 # Mounts the single host plugin "dsh-spec-test-gate" (lib/index.js) under its
 # package name, resolved through the profile's node_modules.
