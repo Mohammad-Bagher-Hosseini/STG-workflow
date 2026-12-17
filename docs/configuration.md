@@ -2,7 +2,9 @@
 
 This guide covers every configuration option, layer boundary, mode preset, and execution policy in **Spec-Test-Gate (STG) v2.2**.
 
-> **Prefer not to memorize keys?** Run **`/stg-config`** inside your harness and describe what you want in plain language (in any language). STG translates your request into minimal overrides, shows a clear preview, and asks for confirmation before editing any file.
+> **Prefer not to memorize keys or read docs manually?**
+> - Run **`/stg-info <question>`** inside your harness to ask anything about STG rules, layers, modes, or your current project's workflow status (read-only, in your conversation language).
+> - Run **`/stg-config`** and describe what you want to change in plain language. STG translates your request into minimal overrides, shows a clear preview, and asks for confirmation before editing any file.
 
 ---
 

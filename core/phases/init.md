@@ -34,10 +34,10 @@ When `--check` is passed, **DO NOT modify or create any file**. Inspect the proj
 4. **Testing Rules & `.gitignore`:**
    - Check whether `.agents/stg/test-rules.md` exists.
    - Check whether `.gitignore` contains the managed block `# >>> STG-WORKFLOW MANAGED START` ... `# <<< STG-WORKFLOW MANAGED END` ignoring `.agents/stg/reports/`.
-5. **Plain-Language Summary, `/stg-config` Tip & Actionable Next Step (`UI.AskInteractive`):**
+5. **Plain-Language Summary, `/stg-config` & `/stg-info` Tips & Actionable Next Step (`UI.AskInteractive`):**
    - Print a clean status table (`OK` | `MISSING` | `MIGRATE` | `DRIFT` | `WARN`).
    - Right below the table, add a **2-line plain-language summary** (in the user's conversation language) describing how the current configuration actually behaves in practice (active test layers, whether STG pauses after each task for review, when tests run, and whether mutation audit runs).
-   - Add a **1-line `/stg-config` discovery tip** (in the user's conversation language) reminding the user they can change any part of this behavior directly in plain language (with one concrete example, e.g., telling `/stg-config` to run a slow layer only at end of phase or to skip per-task pauses).
+   - Add a **1-line discovery tip** (in the user's conversation language) reminding the user they can change any part of this behavior in plain language via `/stg-config` (with one concrete example) or ask questions about how STG works via `/stg-info`.
    - If everything is healthy, confirm `STG v2.2.0` project state is up-to-date and ready, and stop.
    - If anything is missing, outdated, or drifted, offer via `UI.AskInteractive` (or numbered choices) to run `/stg-init --migrate` (non-destructive) or `/stg-init` (setup) — and **HALT** without changing files until the user confirms.
 
@@ -61,7 +61,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
    - Perform Step 4 of Mode C below (idempotent `.stg-manifest.json` + `.gitignore` managed block).
 5. **Prompt Only for Missing Required Layer Commands:**
    - If any active layer in effective `STG_TEST_LAYERS` still has a blank `L<N>_CMD`, ask ONLY for those missing values via `UI.AskInteractive` and save them.
-6. **Report:** Print exact per-file status (`UNCHANGED` | `MIGRATED` | `CREATED`) so repeated runs are cleanly idempotent, plus a short reminder that `/stg-config` can adjust any behavior in plain language.
+6. **Report:** Print exact per-file status (`UNCHANGED` | `MIGRATED` | `CREATED`) so repeated runs are cleanly idempotent, plus a short reminder that `/stg-config` adjusts behavior in plain language and `/stg-info` answers workflow questions.
 
 ## Mode C — Interactive Setup (`/stg-init` Quickstart Default vs. `/stg-init --advanced`)
 
@@ -73,7 +73,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
        2. Adjust specific settings in plain language (`/stg-config`).
        3. Re-initialize from scratch (`/stg-init --force` or `/stg-init --advanced --force`).
        4. Keep current config unchanged and stop.
-     - If already up-to-date, show current status and **HALT** (reminding the user they can use `/stg-config` for plain-language tweaks, `/stg-mode` to switch modes, or `/stg-init --force` to overwrite).
+     - If already up-to-date, show current status and **HALT** (reminding the user they can use `/stg-config` for plain-language tweaks, `/stg-info` for questions, `/stg-mode` to switch modes, or `/stg-init --force` to overwrite).
 2. **Project Auto-Discovery (Zero Hardcoded Templates):**
    - Inspect top-level project files and test layout (e.g., `package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml`, `pom.xml`, `build.gradle`, `Makefile`, `docker-compose.yml`, `bruno.json`, `playwright.config.*`, existing test folders) to infer the most likely:
      - L1 Unit test tool, directory, and command.
@@ -92,7 +92,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
      - **`lite`:** Fast & light — runs unit tests only on main happy paths, grouped into fewer tasks, no mandatory mutation audit. Best for small features, spikes, or trying STG quickly.
      - **`standard` *(Recommended)*:** Balanced — runs unit + integration tests covering happy paths and key failure cases, pauses after each task for your review, verifies once at the end of each phase. Best default for everyday development.
      - **`full`:** Maximum confidence — runs unit + integration + full-system tests across happy, boundary, invariant, and failure scenarios, breaks work into fine-grained tasks, and requires a final mutation audit. Best for critical or high-risk modules.
-     - Include a concise reference note pointing the user to **`README.md`** and **`docs/configuration.md`** for the full preset matrix and per-layer tuning options, and note that they can switch to `/stg-init --advanced` anytime if they want to customize every setting now.
+     - Include a concise reference note pointing the user to **`README.md`**, **`docs/configuration.md`**, or **`/stg-info`** for full details, and note that they can switch to `/stg-init --advanced` anytime if they want to customize every setting now.
    - **Step 2 — Confirm Auto-Detected Commands (`UI.AskInteractive`, in user's conversation language):**
      Show the auto-detected test command(s) ONLY for the layers enabled by the chosen preset (plus optional `BUILD_CHECK_CMD` and `LINT_CMD` if detected) in a single clean confirmation prompt so the user can approve everything in one click or edit any command before saving.
      - If an active layer's command could not be detected from project files, ask only for that missing command (and optional tool/directory hint).
@@ -115,7 +115,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
    3. **Shared Build, Quality & Audit Commands (`.agents/stg/stack.env`, optional):** `BUILD_CHECK_CMD`, `LINT_CMD`, `FORMAT_CMD`, `REGRESSION_TEST_CMD`, `MUTATION_CMD`.
    4. **Qualitative Testing Rules (`.agents/stg/test-rules.md`):** ask whether to record project-specific layer conventions now (e.g., Bruno layout, fixtures, mixed L3 service map) or start from the clean template.
 
-4. **Write State, Manifest, Managed `.gitignore` Block & Discovery Tip:**
+4. **Write State, Manifest, Managed `.gitignore` Block & Discovery Tips:**
    - Ensure `.agents/stg/`, `.agents/stg/layers/`, `.agents/stg/modes/`, and (if any layer uses `file` report mode) `.agents/stg/reports/` exist.
    - Always include this 2-line header at the top of `.agents/stg/stack.env` and every generated `.agents/stg/layers/l*.env`:
      ```bash
@@ -147,4 +147,4 @@ When `--migrate` is passed (or selected interactively on an existing project), p
      .agents/stg/reports/
      # <<< STG-WORKFLOW MANAGED END
      ```
-   - Print a concise summary in the **user's conversation language** showing written files, the next step (`/stg` to start your first feature/epic), AND a **1-line `/stg-config` discovery tip** explaining that anytime they want to change test timing, review pauses, layers, or any other workflow behavior, they do not need to edit `.env` files manually — they can just run `/stg-config` and describe what they want in plain language.
+   - Print a concise summary in the **user's conversation language** showing written files, the next step (`/stg` to start your first feature/epic), AND a **1-line discovery tip** explaining that anytime they want to change test timing, review pauses, or layers in plain language they can run `/stg-config` — and anytime they have a question about how STG works or their current status, they can ask `/stg-info`.

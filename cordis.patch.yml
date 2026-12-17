@@ -4,6 +4,7 @@
 # dynamically at runtime from core/manifest.json + core/ + adapters/dsh/:
 #   /stg-init       Quickstart setup (--advanced for full setup), --check diagnostics, or --migrate (zero terminal).
 #   /stg-config     Change any STG behavior in plain language (no manual .env editing required).
+#   /stg-info       Ask questions about STG workflow concepts, rules, or current project status (read-only).
 #   /stg-mode       Switch or create STG rigor modes (lite, standard, full, custom).
 #   /stg            Start an epic (Phase 0+1: user spec, N/N.M interrogation, tasks + prompts).
 #   /stg-test       Stage failing Red tests via isolated subagents (orthogonal review & verify timing).

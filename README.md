@@ -17,12 +17,9 @@ Every feature moves through five clear steps inside your AI harness — zero ter
 4. **Implement (`/stg-implement`)** — Refuses to run until active test layers are verified Red. Isolated workers write minimal production code to turn tests **Green** while test files remain frozen.
 5. **Gate (`/stg-audit` + Human Review)** — Injects controlled temporary bugs to verify your tests actually catch failures (flagging weak *mirage tests*), restores clean code, and leaves uncommitted diffs ready for your review.
 
-> **Need to tweak behavior without touching `.env` files?**
-> Run **`/stg-config`** and describe what you want in plain language (in English, Persian, or whatever language you chat in):
-> - `/stg-config My L2 Docker tests are slow — only run them at the end of the phase`
-> - `/stg-config Don't pause after every task; run the whole queue continuously`
->
-> STG previews the exact minimal override and asks for confirmation before touching any file.
+> **Have a question or want to tweak behavior without touching `.env` files?**
+> - Run **`/stg-info`** anytime to ask questions about STG concepts, rules, or your current project status (100% read-only, in your conversation language) — e.g. `/stg-info What is the difference between L2 and L3?` or `/stg-info Where am I right now and what should I run next?`
+> - Run **`/stg-config`** and describe any behavior change in plain language (in English, Persian, or whatever language you chat in) — e.g. `/stg-config My L2 Docker tests are slow — only run them at the end of the phase` or `/stg-config Don't pause after every task; run continuously`. STG previews the exact minimal override and asks for confirmation before touching any file.
 
 ---
 
@@ -48,7 +45,7 @@ Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`)
 
 ### DeepSeek Harness (`dsh`)
 
-Add `github:Mohammad-Bagher-Hosseini/STG-workflow` from the **Plugins** page (or via `dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow`), restart the harness, and use `/stg-init`, `/stg-config`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean` directly. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
+Add `github:Mohammad-Bagher-Hosseini/STG-workflow` from the **Plugins** page (or via `dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow`), restart the harness, and use `/stg-init`, `/stg-config`, `/stg-info`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean` directly. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
 
 ### Google Antigravity (`agy`)
 
@@ -64,6 +61,7 @@ All platforms inherit their canonical command names, descriptions, and argument 
 | :--- | :--- | :--- |
 | `/stg-init [--advanced \| --check \| --migrate \| --force]` | Setup & Health | **Default:** 2-step Quickstart (auto-detects commands + writes minimal override-only config). `--advanced` exposes every layer/policy option; `--check` prints health diagnostics + plain-language summary; `--migrate` upgrades non-destructively. |
 | `/stg-config [plain-language request]` | Natural Config | Translates any plain-language preference into minimal `.env` overrides with a clear before/after preview and confirmation gate. |
+| `/stg-info [question]` | Q&A & Status | Read-only interactive guide: answers questions about STG philosophy, rules, layers, and settings, or inspects `.agents/stg/` to explain current epic status and next steps. |
 | `/stg-mode [list \| <name> \| create <name>]` | Rigor Modes | Switches built-in presets (`lite`, `standard`, `full`) or creates/activates custom profiles in `.agents/stg/modes/<name>.env`. |
 | `/stg [context]` | Phase 0 + 1 | User writes spec; AI interrogates (`QUESTION [N]` / `SUGGESTION [N.M]` / `SUGGESTION [S-K]`); user decomposes tasks into `.agents/stg/<slug>/task_queue.md`. |
 | `/stg-test [T-01] [--epic slug] [--no-review]` | Phase 2 | Orchestrator spawns isolated `test-author` subagent(s) to stage failing behavioral Red tests across active layers. |
@@ -85,7 +83,7 @@ Pick the level that matches the risk of your feature (and switch anytime with `/
 
 Need full control over **override-only `.env` inheritance**, **L1/L2/L3 layer boundaries**, **quadrants (`Q1–Q4`)**, **orthogonal review vs. verify timing**, **report modes (`terminal-auto`, `terminal-manual`, `file`)**, or **L3 external dependency policies**?
 
-See the complete reference in **[`docs/configuration.md`](docs/configuration.md)**.
+Ask `/stg-info <your question>` inside your harness or see the complete reference in **[`docs/configuration.md`](docs/configuration.md)**.
 
 ---
 
@@ -94,7 +92,8 @@ See the complete reference in **[`docs/configuration.md`](docs/configuration.md)
 1. **2-Step Quickstart `/stg-init` (with `--advanced` Opt-In):** Auto-discovers project commands and gets you running in 2 prompts instead of walking through 30+ settings up front.
 2. **Override-Only `.env` Inheritance:** Omitted keys in `.agents/stg/stack.env` and `.agents/stg/layers/l*.env` inherit cleanly from your active preset and `core/manifest.json` — keeping project config files tiny and eliminating unnecessary preset drift.
 3. **Plain-Language `/stg-config`:** Describe any workflow tweak in your own words and language; STG maps it to exact override keys, previews the diff, and asks before saving.
-4. **Language-Adaptive & Jargon-Free UX:** Interactive menus, preset explanations, and `--check` summaries automatically match the user's active conversation language and explain concrete behavior instead of raw internal codes.
+4. **Read-Only `/stg-info` Skill & Command:** Ask any question about STG rules, test layers, gates, or your current project's workflow progress directly inside your harness without touching files.
+5. **Language-Adaptive & Jargon-Free UX:** Interactive menus, preset explanations, `--check` summaries, and `/stg-info` answers automatically match the user's active conversation language and explain concrete behavior instead of raw internal codes.
 
 ---
 
@@ -117,7 +116,7 @@ npx github:Mohammad-Bagher-Hosseini/STG-workflow doctor
 core/                            # Single Source of Truth
   manifest.json                  # Canonical metadata, defaults, layers, presets, commands
   rules/workflow.md              # Universal rules, language-adaptive UX, gates, capabilities
-  phases/*.md                    # Phase specs (init, config, mode, spec, test, implement, audit, clean)
+  phases/*.md                    # Phase specs (init, config, info, mode, spec, test, implement, audit, clean)
   agents/*.md                    # Personas (orchestrator, spec-reviewer, test-author, implementer, auditor)
   templates/                     # stack.env, layers/{l1,l2,l3}.env, test-rules.md, task_queue.md
 

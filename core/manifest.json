@@ -130,6 +130,14 @@
       "kickoff": "Follow Phase: config from the spec-test-gate core bundle in the user's active conversation language. Read effective config (.agents/stg/stack.env + layers/l*.env + inherited defaults from core/manifest.json), translate the user's plain-language request into the exact minimal override key(s), preview the target file diff and behavioral effect via UI.AskInteractive, and apply ONLY the confirmed override(s) cleanly."
     },
     {
+      "id": "info",
+      "name": "stg-info",
+      "description": "Ask questions about STG workflow concepts, rules, modes, or current project status (read-only).",
+      "argumentHint": "[question about STG or current project status]",
+      "phaseFile": "phases/info.md",
+      "kickoff": "Follow Phase: info from the spec-test-gate core bundle strictly READ-ONLY in the user's active conversation language. Silently inspect .agents/stg/ (if present in the target project) to understand effective config and active epic progress, then answer the user's question clearly without jargon (or provide a concise 5-step STG orientation + current project status and next step if no question was passed). Never modify any file."
+    },
+    {
       "id": "mode",
       "name": "stg-mode",
       "description": "Inspect, switch, or create custom STG rigor modes (lite, standard, full, or named custom profiles in .agents/stg/modes/).",
