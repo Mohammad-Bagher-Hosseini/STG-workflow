@@ -1,7 +1,7 @@
 {
   "name": "spec-test-gate",
   "displayName": "Spec-Test-Gate",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "schemaVersion": 2,
   "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, configurable verification timing, isolated subagent orchestration, and mutation audit.",
   "author": {
@@ -16,6 +16,12 @@
   "reportsDir": ".agents/stg/reports",
   "manifestFile": ".agents/stg/.stg-manifest.json",
   "rulesFile": "rules/workflow.md",
+  "reservedModeNames": [
+    "lite",
+    "standard",
+    "full",
+    "custom"
+  ],
   "capabilities": [
     "UI.AskInteractive",
     "Runtime.SpawnSubagent",
@@ -78,7 +84,7 @@
       "description": "Interactively configure, inspect (--check), or non-destructively migrate (--migrate) .agents/stg/ config, layer files, manifest, and .gitignore.",
       "argumentHint": "[--check | --migrate | --force]",
       "phaseFile": "phases/init.md",
-      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using ONLY the host harness's native file tools and UI.AskInteractive (zero terminal required). Support --check (read-only diagnostics and migration preview), --migrate (non-destructive schema migration preserving all user values), and default/--force interactive setup of .agents/stg/stack.env, active .agents/stg/layers/l*.env, .agents/stg/test-rules.md, .agents/stg/.stg-manifest.json, and the managed .gitignore block. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
+      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using ONLY the host harness's native file tools and UI.AskInteractive (zero terminal required). Support --check (read-only diagnostics, preset drift check, and migration preview), --migrate (non-destructive schema migration + interactive preset drift resolution preserving all user values), and default/--force interactive setup of .agents/stg/stack.env, active .agents/stg/layers/l*.env, .agents/stg/test-rules.md, .agents/stg/.stg-manifest.json, and the managed .gitignore block. Reserve mode names lite, standard, full, and custom. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
     },
     {
       "id": "mode",
@@ -86,7 +92,7 @@
       "description": "Inspect, switch, or create custom STG rigor modes (lite, standard, full, or named custom profiles in .agents/stg/modes/).",
       "argumentHint": "[list | <preset|custom-name> | create <name>]",
       "phaseFile": "phases/mode.md",
-      "kickoff": "Follow Phase: mode from the spec-test-gate core bundle. Allow switching between built-in presets (lite, standard, full) and custom profiles stored under .agents/stg/modes/<name>.env, or creating a new custom profile interactively via UI.AskInteractive (including STG_VERIFY_TIMING and optional L3_EXTERNAL_DEPS overrides) and ensuring any newly activated layer config in .agents/stg/layers/ is initialized."
+      "kickoff": "Follow Phase: mode from the spec-test-gate core bundle. Allow switching between built-in presets (lite, standard, full) and custom profiles stored under .agents/stg/modes/<name>.env, or creating a new custom profile interactively via UI.AskInteractive (rejecting reserved names lite, standard, full, and custom; supporting STG_VERIFY_TIMING and optional L3_EXTERNAL_DEPS overrides) and ensuring any newly activated layer config in .agents/stg/layers/ is initialized."
     },
     {
       "id": "spec",

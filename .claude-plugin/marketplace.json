@@ -1,5 +1,5 @@
 {
-  "description": "Marketplace for the Spec-Test-Gate v2.1 workflow plugin.",
+  "description": "Marketplace for the Spec-Test-Gate v2.1.1 workflow plugin.",
   "name": "spec-test-gate-marketplace",
   "owner": {
     "name": "STG-workflow"

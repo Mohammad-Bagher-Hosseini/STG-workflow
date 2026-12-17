@@ -1,4 +1,4 @@
-# Spec-Test-Gate (STG) v2.1
+# Spec-Test-Gate (STG) v2.1.1
 
 Core-driven, test-first, mode-configurable, subagent-isolated workflow for AI-assisted software engineering — with a **single source of truth (`core/`)** inherited by **Claude Code / Claude Desktop**, **DeepSeek Harness (`dsh`)**, and **Google Antigravity (`agy`)**.
 
@@ -8,7 +8,7 @@ STG enforces a clean division of labor: **the human owns the design; the AI inte
 
 1. **Harness-First, Zero-Terminal Experience:**
    - Install and update STG straight from each harness's Plugins UI or slash commands — no terminal commands required for routine setup, health checks, or upgrades.
-   - `/stg-init` now supports `--check` (read-only health check & dry-run migration preview), `--migrate` (non-destructive key-preserving `.env` migration + legacy v2.0 key carryover), automatic `.agents/stg/.stg-manifest.json` tracking, and idempotent `.gitignore` management directly via the harness's native tools.
+   - `/stg-init` supports `--check` (read-only health check, **preset drift detection**, and dry-run migration preview), `--migrate` (non-destructive key-preserving `.env` migration + interactive preset drift resolution + legacy v2.0 key carryover), automatic `.agents/stg/.stg-manifest.json` tracking, and idempotent `.gitignore` management directly via the harness's native tools.
 2. **Stack-Neutral Test Layer Philosophy (`L1 Unit`, `L2 Integration`, `L3 System ↔ Acceptance`):**
    - Decoupled test level from protocol/tooling so pure backend APIs (e.g., Bruno on L3 Docker containers), CLIs, workers, and full-stack apps fit naturally.
    - Split per-layer settings into `.agents/stg/layers/{l1,l2,l3}.env` plus qualitative rules in `.agents/stg/test-rules.md`.
@@ -40,7 +40,7 @@ To update later inside Claude:
 /plugin update spec-test-gate@spec-test-gate-marketplace
 ```
 
-Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`) to inspect or migrate `.agents/stg/` without leaving the harness.
+Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`) to inspect schema/preset drift or migrate `.agents/stg/` without leaving the harness.
 
 ### DeepSeek Harness (`dsh`)
 
@@ -58,8 +58,8 @@ All platforms inherit their canonical command names, descriptions, and argument 
 
 | Command | Phase | What happens |
 | :--- | :--- | :--- |
-| `/stg-init [--check \| --migrate \| --force]` | Setup & Health | Interactively configures `.agents/stg/stack.env`, active `.agents/stg/layers/{l1,l2,l3}.env`, `.agents/stg/test-rules.md`, `.stg-manifest.json`, and managed `.gitignore` block; `--check` runs read-only diagnostics; `--migrate` upgrades schema non-destructively. |
-| `/stg-mode [list \| <name> \| create <name>]` | Config | Switches built-in presets (`lite`, `standard`, `full`) or creates/activates custom profiles in `.agents/stg/modes/<name>.env`. |
+| `/stg-init [--check \| --migrate \| --force]` | Setup & Health | Interactively configures `.agents/stg/stack.env`, active `.agents/stg/layers/{l1,l2,l3}.env`, `.agents/stg/test-rules.md`, `.stg-manifest.json`, and managed `.gitignore` block; `--check` runs read-only diagnostics + preset drift detection; `--migrate` upgrades schema non-destructively and resolves preset drift interactively. |
+| `/stg-mode [list \| <name> \| create <name>]` | Config | Switches built-in presets (`lite`, `standard`, `full`) or creates/activates custom profiles in `.agents/stg/modes/<name>.env` (`lite`, `standard`, `full`, and `custom` are reserved names). |
 | `/stg [context]` | Phase 0 + 1 | User writes spec; AI interrogates (`QUESTION [N]` / `SUGGESTION [N.M]` / `SUGGESTION [S-K]`); user decomposes tasks; writes `.agents/stg/<slug>/task_queue.md` with per-task Summaries & isolated prompts. |
 | `/stg-test [T-01] [--epic slug] [--no-review]` | Phase 2 | Orchestrator spawns isolated `test-author` subagent(s) to stage failing behavioral Red tests across active layers with orthogonal review & verify timing. |
 | `/stg-implement [--epic slug] [--no-review]` | Phase 3 | Enforces Active-Layers-Red gate, spawns isolated `implementer` subagent(s), runs end-of-phase or per-task verification, and routes failures via `Runtime.ResumeSubagent`. |
@@ -81,6 +81,8 @@ All platforms inherit their canonical command names, descriptions, and argument 
 | `lite` | `L1` | `Q1` | `coarse` | `end-of-phase` | `false` |
 | `standard` | `L1,L2` | `Q1,Q4` | `balanced` | `end-of-phase` | `false` |
 | `full` | `L1,L2,L3` | `Q1,Q2,Q3,Q4` | `atomic` | `end-of-phase` | `true` |
+
+`lite`, `standard`, `full`, and `custom` are reserved mode names (`custom` is reserved for unnamed `stack.env`-only settings and must not be saved as `.agents/stg/modes/custom.env`).
 
 ---
 
@@ -122,7 +124,7 @@ npx github:Mohammad-Bagher-Hosseini/STG-workflow doctor
 
 ---
 
-## Repository Architecture & Syncing Adapters
+## Repository Architecture, SemVer Discipline & Syncing Adapters
 
 ```text
 core/                            # Single Source of Truth
@@ -143,7 +145,7 @@ scripts/sync-adapters.mjs        # Syncs static Claude & Antigravity files from 
 plugins/spec-test-gate/          # Synced Claude Code & Google Antigravity plugin bundle
 ```
 
-After editing anything in `core/` or `adapters/`, regenerate and verify static adapters with:
+**SemVer Release Discipline:** Any change in `core/` (including preset values or rules) MUST bump `version` in `core/manifest.json` and `package.json`, then regenerate and verify static adapters so host plugin caches deliver the update cleanly:
 
 ```bash
 npm run sync

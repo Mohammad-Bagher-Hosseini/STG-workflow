@@ -30,43 +30,49 @@ Configure, inspect (`--check`), or non-destructively migrate (`--migrate`) STG p
 When `--check` is passed, **DO NOT modify or create any file**. Inspect the project and output a concise status report:
 
 1. **Manifest Check (`.agents/stg/.stg-manifest.json`):**
-   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.1.0`, `schema_version: 2`).
-2. **Global Config Check (`.agents/stg/stack.env`):**
+   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.1.1`, `schema_version: 2`).
+2. **Global Config & Preset Drift Check (`.agents/stg/stack.env`):**
    - Report active `STG_MODE`, `STG_TEST_LAYERS`, `STG_REVIEW_MODE`, `STG_VERIFY_TIMING`, and any missing keys compared to `templates/stack.env.template` (flag any legacy v2.0 keys such as `L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`, `MIGRATION_CMD` that can be migrated cleanly into `layers/`).
+   - **Preset Drift Detection:** If `STG_MODE` is a built-in preset (`lite`, `standard`, or `full`), compare `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, and `STG_AUDIT_REQUIRED` in `.agents/stg/stack.env` against the active plugin's built-in preset table. If any key differs, flag status **`DRIFT`** listing exact `current` vs. `preset` values.
 3. **Active Layer Configs (`.agents/stg/layers/{l1,l2,l3}.env`):**
    - For every layer listed in `STG_TEST_LAYERS`, check that `l<N>.env` exists, its `L<N>_CMD` is non-empty, and no schema keys are missing compared to `templates/layers/l<N>.env.template`. Report `L<N>_RUNTIME`, `L<N>_REPORT_MODE`, and effective verify timing.
 4. **Testing Rules & `.gitignore`:**
    - Check whether `.agents/stg/test-rules.md` exists.
    - Check whether `.gitignore` contains the managed block `# >>> STG-WORKFLOW MANAGED START` ... `# <<< STG-WORKFLOW MANAGED END` ignoring `.agents/stg/reports/`.
 5. **Actionable Next Step (`UI.AskInteractive`):**
-   - Print a clean summary table (`OK` | `MISSING` | `MIGRATE` | `WARN`).
-   - If everything is healthy, confirm `STG v2.1.0 project state is up-to-date and ready.` and stop.
-   - If anything is missing or outdated, offer via `UI.AskInteractive` (or numbered choices) to run `/stg-init --migrate` (non-destructive) or `/stg-init` (full setup) — and **HALT** without changing files until the user confirms.
+   - Print a clean summary table (`OK` | `MISSING` | `MIGRATE` | `DRIFT` | `WARN`).
+   - If everything is healthy, confirm `STG v2.1.1 project state is up-to-date and ready.` and stop.
+   - If anything is missing, outdated, or drifted, offer via `UI.AskInteractive` (or numbered choices) to run `/stg-init --migrate` (non-destructive) or `/stg-init` (full setup) — and **HALT** without changing files until the user confirms.
 
 ## Mode B — Idempotent Non-Destructive Migration (`/stg-init --migrate`)
 
-When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.1.0`, `schema_version: 2`):
+When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.1.1`, `schema_version: 2`):
 
 1. **Key-Preserving `.env` Merge:**
    - Never overwrite any existing non-empty key in `.agents/stg/stack.env` or `.agents/stg/layers/l*.env`.
    - Append only missing keys from `templates/stack.env.template` and `templates/layers/l*.env.template` with their documented comments and default values.
    - If legacy v2.0 keys exist in `stack.env` (`L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`, `MIGRATION_CMD`), copy their values into the corresponding empty fields (`L1_CMD`, `L2_CMD`, `L3_CMD`, `L2_PREPARE_CMD`) in `.agents/stg/layers/l*.env` without deleting anything from `stack.env`.
-2. **Ensure Supporting Files (Non-Destructive):**
+2. **Interactive Preset Drift Resolution (No Silent Overwrites):**
+   - If `STG_MODE` in `.agents/stg/stack.env` is a built-in preset (`lite`, `standard`, or `full`) and any mode key differs from the active plugin's preset definition, show the exact key diff (`current` vs. `updated preset`) and ask via `UI.AskInteractive`:
+     1. **Sync to updated preset:** update ONLY the drifted mode keys in `.agents/stg/stack.env` to match the current plugin preset (preserving all commands and layer configs).
+     2. **Keep current values as `custom`:** preserve every existing value and set `STG_MODE="custom"` (stack.env-only).
+     3. **Keep current values as a named profile:** save them to `.agents/stg/modes/<name>.env` (rejecting reserved names `lite`, `standard`, `full`, `custom`) and set `STG_MODE="<name>"`.
+3. **Ensure Supporting Files (Non-Destructive):**
    - Create `.agents/stg/test-rules.md` from `templates/test-rules.md.template` ONLY if missing.
    - Ensure `.agents/stg/modes/` and (when any layer uses `file` report mode) `.agents/stg/reports/{l1,l2,l3}/` exist.
-3. **Update Manifest & Managed `.gitignore` Block:**
+4. **Update Manifest & Managed `.gitignore` Block:**
    - Perform Step 4 of Mode C below (idempotent `.stg-manifest.json` + `.gitignore` managed block).
-4. **Prompt Only for Missing Required Layer Commands:**
+5. **Prompt Only for Missing Required Layer Commands:**
    - If any active layer in `STG_TEST_LAYERS` still has a blank `L<N>_CMD`, ask ONLY for those missing values via `UI.AskInteractive` and save them.
-5. **Report:** Print exact per-file status (`UNCHANGED` | `MIGRATED` | `CREATED`) so repeated runs are cleanly idempotent.
+6. **Report:** Print exact per-file status (`UNCHANGED` | `MIGRATED` | `CREATED`) so repeated runs are cleanly idempotent.
 
 ## Mode C — Interactive Setup (`/stg-init` or `/stg-init --force`)
 
 1. **Existing Config Check:**
    - If `.agents/stg/stack.env` already exists and `--force` is absent:
      - Run Mode A's inspection first and show the current status.
-     - If schema/manifest is outdated or missing keys, offer via `UI.AskInteractive`:
-       1. Run non-destructive migration (`/stg-init --migrate`, preserves all values).
+     - If schema/manifest is outdated, missing keys, or preset drift is detected, offer via `UI.AskInteractive`:
+       1. Run non-destructive migration (`/stg-init --migrate`, preserves all values and resolves any preset drift interactively).
        2. Re-initialize from scratch (`/stg-init --force`).
        3. Keep current config unchanged and stop.
      - If already up-to-date, show current config and **HALT** (reminding the user they can use `/stg-mode` to switch modes or `/stg-init --force` to overwrite).
@@ -75,7 +81,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
 3. **Interactive Variable Collection (`UI.AskInteractive`):**
    - Collect settings in concise logical rounds using `UI.AskInteractive` (or numbered `QUESTION [N]` / `SUGGESTION [N.M]` fallback):
      1. **Global Mode, Review & Verification Policy (`.agents/stg/stack.env`):**
-        - `STG_MODE`: Choose a preset (`lite`, `standard`, `full`) or `custom` (if `custom`, also ask `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_AUDIT_REQUIRED`, and optionally save under `.agents/stg/modes/<name>.env`).
+        - `STG_MODE`: Choose a preset (`lite`, `standard`, `full`) or `custom` (if `custom`, also ask `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_AUDIT_REQUIRED`, and optionally offer to either keep in `stack.env` only (`STG_MODE="custom"`) OR save as a reusable named profile under `.agents/stg/modes/<name>.env` — rejecting reserved names `lite`, `standard`, `full`, and `custom`).
         - `STG_REVIEW_MODE`: `gated` (human review HALT per task) or `no-review` (continuous queue).
         - `STG_VERIFY_TIMING`: `end-of-phase` (default — no intermediate builds/tests between tasks; verify once at phase end) or `per-task` (verify after each task).
         - `STG_SUBAGENT_MODE`: `auto` (use subagents when supported else fresh-session handoff), `force-subagent`, or `fresh-session`.
@@ -102,7 +108,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
    - Write or update `.agents/stg/.stg-manifest.json` (preserving `installed_at` if already present):
      ```json
      {
-       "stg_version": "2.1.0",
+       "stg_version": "2.1.1",
        "schema_version": 2,
        "installed_via": "harness",
        "installed_at": "<ISO-8601 timestamp>",

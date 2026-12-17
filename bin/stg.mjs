@@ -15,6 +15,13 @@ const MARKETPLACE_NAME = "spec-test-gate-marketplace";
 const CLAUDE_PLUGIN_KEY = `spec-test-gate@${MARKETPLACE_NAME}`;
 const GITIGNORE_START = "# >>> STG-WORKFLOW MANAGED START";
 const GITIGNORE_END = "# <<< STG-WORKFLOW MANAGED END";
+const PRESET_CHECK_KEYS = [
+  "STG_TEST_LAYERS",
+  "STG_QUADRANTS",
+  "STG_TASK_GRANULARITY",
+  "STG_VERIFY_TIMING",
+  "STG_AUDIT_REQUIRED"
+];
 
 // Loads core/manifest.json from the package root.
 function loadCoreManifest() {
@@ -141,6 +148,27 @@ function parseTemplateEntries(templateText) {
 function formatEnvLine(key, value) {
   const escaped = String(value).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
   return `${key}="${escaped}"`;
+}
+
+// Detects drift between stack.env and the active built-in preset in core/manifest.json.
+function detectPresetDrift(stackMap, manifest) {
+  const modeName = (stackMap.get("STG_MODE") || "").trim();
+  const preset = manifest.presets && manifest.presets[modeName];
+  if (!preset) {
+    return [];
+  }
+  const diffs = [];
+  for (const key of PRESET_CHECK_KEYS) {
+    const expected = preset[key];
+    if (expected === undefined) {
+      continue;
+    }
+    const actual = stackMap.get(key) || "";
+    if (actual !== expected) {
+      diffs.push({ key, actual, expected });
+    }
+  }
+  return diffs;
 }
 
 // Migrates an existing env file non-destructively against a template.
@@ -598,7 +626,7 @@ function runDoctor(projectDir) {
   const stackPath = resolve(projectDir, manifest.stackEnvPath);
   const manifestPath = resolve(projectDir, manifest.manifestFile);
   if (!existsSync(stackPath)) {
-    console.log(`  - [WARN] ${manifest.stackEnvPath} not found. Run 'stg init' or '/stg-init'.`);
+    console.log(`  - [WARN] ${manifest.stackEnvPath} not found. Run '/stg-init' or 'stg init'.`);
     return 0;
   }
 
@@ -608,14 +636,14 @@ function runDoctor(projectDir) {
       const versionStatus =
         projManifest.stg_version === manifest.version
           ? `up-to-date (v${projManifest.stg_version})`
-          : `outdated (project v${projManifest.stg_version} vs CLI v${manifest.version} — run 'stg update --project')`;
+          : `outdated (project v${projManifest.stg_version} vs CLI v${manifest.version} — run '/stg-init --migrate' or 'stg update --project')`;
       console.log(`  - [OK] ${manifest.manifestFile}: ${versionStatus}`);
     } catch {
       console.log(`  - [ERROR] ${manifest.manifestFile} is invalid JSON.`);
       hasErrors = true;
     }
   } else {
-    console.log(`  - [WARN] ${manifest.manifestFile} missing. Run 'stg update --project' to generate it.`);
+    console.log(`  - [WARN] ${manifest.manifestFile} missing. Run '/stg-init --migrate' or 'stg update --project' to generate it.`);
   }
 
   const stackMap = parseEnvMap(readNormalized(stackPath));
@@ -628,6 +656,25 @@ function runDoctor(projectDir) {
   console.log(
     `  - [OK] stack.env: mode=${stackMap.get("STG_MODE") || "unknown"}, layers=[${activeLayers.join(",")}], review=${reviewMode}, timing=${verifyTiming}`
   );
+
+  // Flag preset drift without overwriting user settings.
+  const presetDrifts = detectPresetDrift(stackMap, manifest);
+  if (presetDrifts.length > 0) {
+    const summary = presetDrifts
+      .map((d) => `${d.key}: "${d.actual}" != preset "${d.expected}"`)
+      .join("; ");
+    console.log(
+      `  - [DRIFT] stack.env preset '${stackMap.get("STG_MODE")}' differs from v${manifest.version}: ${summary} (resolve interactively via '/stg-init --migrate' or '/stg-mode ${stackMap.get("STG_MODE")}')`
+    );
+  }
+
+  // Warn if reserved custom.env profile exists under .agents/stg/modes/.
+  const reservedCustomProfile = resolve(projectDir, `${manifest.modesDir}/custom.env`);
+  if (existsSync(reservedCustomProfile)) {
+    console.log(
+      `  - [WARN] ${manifest.modesDir}/custom.env collides with reserved STG_MODE="custom". Rename it to a descriptive profile name.`
+    );
+  }
 
   for (const layer of activeLayers) {
     const lower = layer.toLowerCase();
@@ -655,7 +702,7 @@ function runDoctor(projectDir) {
       const missing = tplEntries.filter((e) => !layerMap.has(e.key)).map((e) => e.key);
       if (missing.length > 0) {
         console.log(
-          `  - [WARN] ${layerRel}: missing schema keys (${missing.join(", ")}). Run 'stg update --project'.`
+          `  - [WARN] ${layerRel}: missing schema keys (${missing.join(", ")}). Run '/stg-init --migrate' or 'stg update --project'.`
         );
       }
     }
@@ -665,7 +712,7 @@ function runDoctor(projectDir) {
   console.log(
     existsSync(rulesAbs)
       ? `  - [OK] ${manifest.testRulesPath}: present`
-      : `  - [WARN] ${manifest.testRulesPath}: missing (run 'stg update --project')`
+      : `  - [WARN] ${manifest.testRulesPath}: missing (run '/stg-init --migrate' or 'stg update --project')`
   );
 
   const gitignorePath = resolve(projectDir, ".gitignore");
@@ -674,7 +721,7 @@ function runDoctor(projectDir) {
   console.log(
     hasManagedGitignore
       ? "  - [OK] .gitignore: STG managed block present"
-      : "  - [WARN] .gitignore: STG managed reports ignore block missing (run 'stg update --project')"
+      : "  - [WARN] .gitignore: STG managed reports ignore block missing (run '/stg-init --migrate' or 'stg update --project')"
   );
 
   return hasErrors ? 1 : 0;
@@ -731,7 +778,7 @@ function printHelp(manifest) {
   console.log("  install   Idempotently install STG plugin on detected host CLIs (claude, dsh, agy)");
   console.log("  update    Idempotently update host plugins and/or migrate project .agents/stg/ schema");
   console.log("  init      Scaffold or non-destructively migrate .agents/stg/ in current target project");
-  console.log("  doctor    Inspect host CLIs, .stg-manifest.json, stack.env, and active layers/*.env");
+  console.log("  doctor    Inspect host CLIs, .stg-manifest.json, stack.env, preset drift, and layers/*.env");
   console.log("  version   Print STG core and schema version");
   console.log("");
   console.log("Options:");
