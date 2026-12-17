@@ -5,7 +5,7 @@ Safely remove STG project state under `.agents/stg/` in the CURRENT target proje
 ## Syntax
 
 ```text
-/stg-clean [--epic <slug> | --mode <name> | --all]
+/stg-clean [--epic <slug> | --mode <name> | --reports | --all]
 ```
 
 ## Scope Guard
@@ -16,9 +16,10 @@ Safely remove STG project state under `.agents/stg/` in the CURRENT target proje
 
 ## Targets
 
-- No args: `.agents/stg/stack.env`
+- No args: `.agents/stg/stack.env` and `.agents/stg/layers/`
 - `--epic <slug>`: `.agents/stg/<slug>/`
 - `--mode <name>`: `.agents/stg/modes/<name>.env`
+- `--reports`: `.agents/stg/reports/`
 - `--all`: the entire `.agents/stg/` directory
 
 ## Steps

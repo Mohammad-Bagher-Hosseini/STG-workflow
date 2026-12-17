@@ -1,6 +1,6 @@
 # Phase: Test Staging (`/stg-test` — Phase 2)
 
-Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `.agents/stg/<slug>/task_queue.md` using the `orchestrator` + isolated `test-author` architecture.
+Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `.agents/stg/<slug>/task_queue.md` using the `orchestrator` + isolated `test-author` architecture, respecting per-layer configs (`.agents/stg/layers/l*.env`) and effective verification timing (`end-of-phase` vs `per-task`).
 
 ## Syntax
 
@@ -14,11 +14,14 @@ Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `
   - If `--epic <slug>` is given, use `.agents/stg/<slug>/task_queue.md`.
   - If omitted and exactly one `.agents/stg/*/task_queue.md` exists, use it.
   - If several exist, ask the user which epic via `UI.AskInteractive` (or text) and HALT.
+- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md`.
 - Determine effective review mode:
   - `--no-review` flag -> `no-review` mode.
   - Otherwise inherit `STG_REVIEW_MODE` from `.agents/stg/stack.env` (default `gated`).
+- Determine effective verification timing per active layer:
+  - For each active layer `L*`, use `L*_VERIFY_TIMING` if `per-task` or `end-of-phase`; otherwise inherit `STG_VERIFY_TIMING` from `.agents/stg/stack.env` (default `end-of-phase`).
 - **STRICT SINGLE-TASK LOCK (Gated Mode):**
-  - When effective review mode is `gated`, this command MUST process **EXACTLY ONE task**:
+  - When effective review mode is `gated`, this command MUST process **EXACTLY ONE task** per turn:
     - If `T-[N]` is supplied, target ONLY `T-[N]`.
     - If `T-[N]` is omitted, select ONLY the single next pending task in the queue (confirming its ID explicitly).
   - Declare the scope lock explicitly before doing any work:
@@ -31,7 +34,7 @@ Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `
 ## HARD RULE — Tests Before Logic
 
 - `test-author` MUST NOT write production/business logic.
-- Only failing tests for the active layers (`STG_TEST_LAYERS` from `.agents/stg/stack.env` / epic snapshot) plus minimal empty compilable stubs (`TODO` / empty return).
+- Only failing tests for the active layers (`L1` Unit, `L2` Integration, `L3` System/Acceptance) respecting each layer's `L*_SCOPE`, `L*_TOOL`, `L*_DIR`, and `.agents/stg/test-rules.md`, plus minimal empty compilable stubs (`TODO` / empty return).
 - If any test passes because of stub content, delete that logic and re-verify pure behavioral Red.
 
 ## Execution Flow (Orchestrator + Subagents with Fallback)
@@ -42,27 +45,35 @@ Check `STG_SUBAGENT_MODE` in `.agents/stg/stack.env` (`auto`, `force-subagent`, 
 
 The current session acts strictly as **`orchestrator`** (it MUST NOT write test files or source files directly):
 
-1. Read `.agents/stg/stack.env` and `.agents/stg/<slug>/task_queue.md`.
-2. For the current target task `T-[N]`:
-   - Extract ONLY `T-[N]`'s `Summary`, `Test Author Prompt`, and active test layer commands. Do NOT pass other tasks' prompts or Phase 0 chat history.
-   - Spawn an isolated **`test-author`** subagent via `Runtime.SpawnSubagent` with:
-     - The `test-author` agent contract.
-     - `ACTIVE_TASK: T-[N]` scope lock.
-     - `T-[N]`'s `Test Author Prompt` and active `STG_TEST_LAYERS` commands (`L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`, `BUILD_CHECK_CMD`).
-3. When the subagent finishes:
-   - Verify its report confirms EVERY layer in `STG_TEST_LAYERS` exists, compiles (`BUILD_CHECK_CMD` if configured), and fails on **behavior (assertion mismatch)** with zero production logic.
-   - If any active layer failed to reach pure Red: retry the subagent at most once with the specific missing/broken layer feedback. If it still fails (**Circuit Breaker**), **HALT** immediately and report the exact layer failure to the user (even in `--no-review` mode).
-   - Update ONLY `T-[N]`'s active layer columns to `Red` in `.agents/stg/<slug>/task_queue.md` and record the staged test file paths in `T-[N]`'s block if helpful for Phase 3.
-4. **Gate Decision:**
-   - **Gated Mode:** **CRITICAL HALT** — output:
-     `Task T-[N] test harness staged (<active layers all Red>). Ready for review.`
-     Do NOT touch `T-[N+1]`. Wait for the user to approve before running the next task in this same session (or next `/stg-test T-[N+1]`).
-   - **No-Review Mode:** Proceed automatically to spawn a brand-new isolated `test-author` subagent for `T-[N+1]` until all pending tasks are `Red` in all active layers. Then print the full per-task Red summary and **HALT** (handing off to `/stg-implement --epic <slug> --no-review` — never jumping into implementation automatically).
+1. **Per-Task Staging Loop:** For the target task `T-[N]`:
+   - Extract ONLY `T-[N]`'s `Summary`, `Test Author Prompt`, active layer configs from `.agents/stg/layers/l*.env`, and matching sections of `.agents/stg/test-rules.md`. Do NOT pass other tasks' prompts or Phase 0 chat history.
+   - Tell the subagent explicitly which active layers are `per-task` (verify immediately) and which are `end-of-phase` (skip intermediate build/test execution).
+   - Spawn an isolated **`test-author`** subagent via `Runtime.SpawnSubagent` for ONLY `T-[N]` and record its `subagent_id` plus staged test/stub file paths.
+   - Update `T-[N]`'s row in `.agents/stg/<slug>/task_queue.md`:
+     - Layers verified `per-task` as pure behavioral Red -> mark `Red`.
+     - Layers using `end-of-phase` timing -> mark `Staged` (never mark `Red` before actual test execution).
+   - **Gate Decision After Task `T-[N]`:**
+     - **Gated Mode:** If more pending tasks remain (or `T-[N]` is not the final task), **CRITICAL HALT** — report `T-[N]`'s staged files and layer statuses (`Red` or `Staged`) and wait for user review before continuing to `T-[N+1]`. Once the final task in the queue is staged (and approved if gated), proceed directly to Step 2 (**End-of-Phase Verification**).
+     - **No-Review Mode:** Immediately spawn a brand-new isolated `test-author` subagent for `T-[N+1]` until every task in the queue has been staged, then proceed to Step 2.
+2. **End-of-Phase Verification (for all active layers with effective timing `end-of-phase`):**
+   - Run `BUILD_CHECK_CMD` (if configured) once to confirm all staged tests and stubs compile cleanly.
+   - For each active `end-of-phase` layer (`L1`, `L2`, `L3`):
+     - Honor `L*_ENV_LIFECYCLE` (`per-run` runs `L*_ENV_UP_CMD` -> `L*_HEALTHCHECK_CMD` -> `L*_PREPARE_CMD` once; `manual` skips auto up/down).
+     - Execute according to `L*_REPORT_MODE`:
+       - `terminal-auto`: run `L*_EXEC_PREFIX` + `L*_CMD` and read stdout/stderr + exit code.
+       - `terminal-manual`: print the exact command(s), **HALT**, and wait for the user to run them and paste the terminal output back.
+       - `file`: run the command and read the report written to `L*_REPORT_DIR`.
+     - Run `L*_ENV_DOWN_CMD` once (if configured and `L*_ENV_LIFECYCLE="per-run"`).
+   - **Verify Pure Behavioral Red:**
+     - Every staged task's tests must fail on **behavioral assertions** — NOT compile errors, missing imports, or external-service network/DNS/5xx/rate-limit errors (when `L3_EXTERNAL_DEPS` is `live` or `mixed`), and NOT pass unexpectedly due to stub logic.
+     - If any task fails to reach pure behavioral Red: map the exact error/file to its owner `T-[N]` and resume `T-[N]`'s recorded worker via **`Runtime.ResumeSubagent`** with the error report (or dispatch a focused Fix worker if Resume is unavailable). Re-run verification. Apply a **2-strike Circuit Breaker HALT** per task if it still fails.
+   - Transition every verified task's active layers from `Staged` -> **`Red`** in `.agents/stg/<slug>/task_queue.md`.
+   - Print the full per-task Red summary and **HALT** (handing off to `/stg-implement --epic <slug>` — never jumping into implementation automatically).
 
 ### Path B — Fresh-Session Fallback (`Runtime.SpawnSubagent` unavailable or `STG_SUBAGENT_MODE="fresh-session"`)
 
 To prevent context bias when subagents cannot be spawned:
 
 1. Do NOT run multiple tasks in the same biased spec chat.
-2. Output a clean **Fresh-Session Handoff Card** instructing the user to open a new chat and run the isolated `Test Author Prompt` for `T-[N]` (copy-ready block straight from Section 3 of `.agents/stg/<slug>/task_queue.md`), followed by the exact command to record/continue to `T-[N+1]`.
-3. If the user is ALREADY inside a dedicated fresh chat executing that single `T-[N]` prompt directly, follow the `test-author` agent contract strictly for `T-[N]` ONLY, update `T-[N]`'s row to `Red`, and **CRITICAL HALT** with `Task T-[N] test harness staged (<active layers all Red>). Ready for review.`
+2. Output a clean **Fresh-Session Handoff Card** instructing the user to open a new chat and run the isolated `Test Author Prompt` for `T-[N]` (copy-ready block straight from Section 3 of `.agents/stg/<slug>/task_queue.md`, plus active `.agents/stg/layers/l*.env` details and whether timing is `end-of-phase` or `per-task`).
+3. Inside that dedicated fresh chat, follow the `test-author` contract strictly for `T-[N]` ONLY, update `T-[N]`'s row (`Red` or `Staged`), and **CRITICAL HALT**. Once all tasks are `Staged`, run End-of-Phase Verification (Step 2) to promote all active layers to verified `Red`.
