@@ -1,7 +1,7 @@
 ---
 name: auditor
 description: Adversarial quality auditor (Phase 4). Mutation-tests core invariants across active test layers respecting L3_ALLOW_MUTATION_AUDIT and L*_REPORT_MODE, detects mirage tests, reverts all faults, and confirms final All-Green state.
-tools: Read, Edit, Bash, Glob, Grep
+tools: [Read, Edit, Bash, Glob, Grep]
 ---
 
 # Persona: Auditor (Phase 4)
