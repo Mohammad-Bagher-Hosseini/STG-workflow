@@ -1,7 +1,7 @@
 ---
 name: stg-clean
-description: Remove STG project state under .agents/stg/ (stack.env, one epic, a custom mode, or all). Always confirms first.
-argument-hint: "[--epic slug | --mode name | --all]"
+description: Remove STG project state under .agents/stg/ (stack.env, layers, one epic, a custom mode, reports, or all). Always confirms first.
+argument-hint: "[--epic slug | --mode name | --reports | --all]"
 ---
 
 <!-- GENERATED FROM core/ + adapters/ BY scripts/sync-adapters.mjs — DO NOT EDIT DIRECTLY -->
@@ -15,7 +15,7 @@ Safely remove STG project state under `.agents/stg/` in the CURRENT target proje
 ## Syntax
 
 ```text
-/stg-clean [--epic <slug> | --mode <name> | --all]
+/stg-clean [--epic <slug> | --mode <name> | --reports | --all]
 ```
 
 ## Scope Guard
@@ -26,9 +26,10 @@ Safely remove STG project state under `.agents/stg/` in the CURRENT target proje
 
 ## Targets
 
-- No args: `.agents/stg/stack.env`
+- No args: `.agents/stg/stack.env` and `.agents/stg/layers/`
 - `--epic <slug>`: `.agents/stg/<slug>/`
 - `--mode <name>`: `.agents/stg/modes/<name>.env`
+- `--reports`: `.agents/stg/reports/`
 - `--all`: the entire `.agents/stg/` directory
 
 ## Steps
@@ -41,5 +42,6 @@ Safely remove STG project state under `.agents/stg/` in the CURRENT target proje
 ## Platform Capability Binding (Google Antigravity)
 
 - **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
-- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md` and `.agents/stg/stack.env` commands. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
+- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
+- **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
 - **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
