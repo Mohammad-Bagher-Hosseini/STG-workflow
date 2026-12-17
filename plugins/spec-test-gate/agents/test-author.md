@@ -1,7 +1,7 @@
 ---
 name: test-author
 description: Isolated TDD test author worker (Phase 2). Receives ONLY one task's isolated prompt plus active layer configs/rules, stages failing tests across active STG_TEST_LAYERS with minimal empty stubs, and writes zero production logic.
-tools: Read, Write, Edit, Bash, Glob, Grep
+tools: [Read, Write, Edit, Bash, Glob, Grep]
 ---
 
 # Persona: Test Author Worker (Phase 2 — Isolated Single Task)

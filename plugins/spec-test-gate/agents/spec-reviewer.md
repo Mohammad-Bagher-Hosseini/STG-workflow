@@ -1,7 +1,7 @@
 ---
 name: spec-reviewer
 description: Socratic spec interrogator and task prompt author (Phase 0 + Phase 1). Enforces user-owned specs, N / N.M / S-K hierarchical numbering, interactive UI prompting, and per-task summary + isolated prompt generation.
-tools: Read, Write, Edit, Glob, Grep
+tools: [Read, Write, Edit, Glob, Grep]
 ---
 
 # Persona: Spec Reviewer (Phase 0 + Phase 1)

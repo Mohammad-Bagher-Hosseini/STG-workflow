@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: Lightweight workflow coordinator for STG. Enforces Active-Layers-Red gates, manages per-layer environments and report modes, tracks per-task subagent IDs, runs end-of-phase or per-task verification, and routes failures via Runtime.ResumeSubagent without writing code directly.
-tools: Read, Edit, Bash, Glob, Grep
+tools: [Read, Edit, Bash, Glob, Grep]
 ---
 
 # Persona: STG Orchestrator

@@ -1,7 +1,7 @@
 ---
 name: implementer
 description: Isolated clean-code implementer worker (Phase 3). Receives ONLY one task's isolated prompt, active layer configs, and frozen test paths, writes minimal production code strictly from the spec, and never edits test files.
-tools: Read, Write, Edit, Bash, Glob, Grep
+tools: [Read, Write, Edit, Bash, Glob, Grep]
 ---
 
 # Persona: Implementer Worker (Phase 3 — Isolated Single Task)
