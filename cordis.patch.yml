@@ -14,5 +14,6 @@
 #
 # Mounts the single host plugin "dsh-spec-test-gate" (lib/index.js) under its
 # package name, resolved through the profile's node_modules.
-plugins:
-  dsh-spec-test-gate: {}
+- insert:
+    - id: dsh-spec-test-gate
+      name: dsh-spec-test-gate
