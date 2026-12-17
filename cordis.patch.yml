@@ -1,18 +1,17 @@
-# dsh-spec-test-gate — Spec-Test-Gate v2.0 workflow for DeepSeek Harness.
+# dsh-spec-test-gate — Spec-Test-Gate v2.1 workflow for DeepSeek Harness.
 #
 # All command names, descriptions, hints, and workflow text are inherited
 # dynamically at runtime from core/manifest.json + core/ + adapters/dsh/:
-#   /stg-init       Interactively configure .agents/stg/stack.env variables.
+#   /stg-init       Interactively configure .agents/stg/stack.env, layers/{l1,l2,l3}.env, and test-rules.md.
 #   /stg-mode       Switch or create STG rigor modes (lite, standard, full, custom).
 #   /stg            Start an epic (Phase 0+1: user spec, N/N.M interrogation, tasks + prompts).
-#   /stg-test       Stage failing Red tests via isolated subagents (gated or --no-review).
-#   /stg-implement  Implement Red tasks to Green via isolated subagents (gated or --no-review).
-#   /stg-audit      Mutation audit + final All-Green validation across active layers.
+#   /stg-test       Stage failing Red tests via isolated subagents (orthogonal review & verify timing).
+#   /stg-implement  Implement Red tasks to Green via isolated subagents with Runtime.ResumeSubagent routing.
+#   /stg-audit      Mutation audit (respecting L3_ALLOW_MUTATION_AUDIT) + final All-Green validation.
 #   /stg-clean      Safely remove STG project state under .agents/stg/.
 #   skill           The "spec-test-gate" skill carrying the complete core bundle.
 #
 # Mounts the single host plugin "dsh-spec-test-gate" (lib/index.js) under its
 # package name, resolved through the profile's node_modules.
-- insert:
-    - id: dsh-spec-test-gate
-      name: dsh-spec-test-gate
+plugins:
+  dsh-spec-test-gate: {}
