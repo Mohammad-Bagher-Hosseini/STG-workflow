@@ -10,7 +10,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
 
 ## Precondition
 
-- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md` to load the active mode (`STG_MODE`, `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, `STG_REVIEW_MODE`) and each active layer's scope/philosophy.
+- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md`, resolving any omitted override-only keys from the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) and `core/manifest.json` `defaults` to obtain effective `STG_MODE`, `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, `STG_REVIEW_MODE`, and each active layer's scope/philosophy.
 - If `.agents/stg/stack.env` does not exist, **HALT** and instruct the user to run `/stg-init` first.
 
 ## Phase 0 — User-Authored Spec + Interrogation
@@ -27,7 +27,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
      - Suggestions linked to Question `N`: `SUGGESTION [N.1]:`, `SUGGESTION [N.2]:`, ... (MUST always share the parent question's number `N`).
      - Standalone suggestions (not tied to a question): `SUGGESTION [S-1]:`, `SUGGESTION [S-2]:`, ...
    - **Interactive Delivery (`UI.AskInteractive`):**
-     - When the host platform provides `UI.AskInteractive`, present each `QUESTION [N]` as an interactive prompt where its linked `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... appear as labeled selectable options alongside a free-text custom answer option, and present standalone `SUGGESTION [S-K]` items with accept/reject choices.
+     - When the host platform provides `UI.AskInteractive`, present each `QUESTION [N]` (in the user's conversation language) as an interactive prompt where its linked `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... appear as labeled selectable options alongside a free-text custom answer option, and present standalone `SUGGESTION [S-K]` items with accept/reject choices.
      - Fallback (when no interactive UI tool exists): output the exact structured text block:
        ```text
        QUESTION [1]: What status code should unknown phone return?
@@ -47,7 +47,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
 ## Phase 1 — Task Decomposition & Isolated Prompt Generation
 
 1. **Mode-Aware Decomposition:**
-   - Respect `STG_TASK_GRANULARITY`, `STG_QUADRANTS`, and `STG_TEST_LAYERS` from `.agents/stg/stack.env`:
+   - Respect effective `STG_TASK_GRANULARITY`, `STG_QUADRANTS`, and `STG_TEST_LAYERS` (from `.agents/stg/stack.env` merged with preset/manifest defaults):
      - `coarse`: group by primary endpoint/feature behavior (minimal task count).
      - `balanced`: separate main happy paths from failure/edge groups.
      - `atomic`: one indivisible behavior per boundary and active quadrant.
@@ -60,7 +60,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
      - **Section 2:** Task Queue Table with ONLY the active test-layer columns from `STG_TEST_LAYERS` (`L1 Unit`, `L2 Integration`, `L3 System`) plus `Impl Status`.
      - **Section 3 (Per-Task Summaries & Isolated Prompts):** For EVERY task `T-01`, `T-02`, ..., write a dedicated block containing:
        1. **`Summary`:** 1–3 concise sentences stating the exact behavior, boundary, and expected outcome of this task.
-       2. **`Test Author Prompt`:** A completely self-contained, bias-free worker prompt containing ONLY the spec excerpt relevant to `T-[N]`, exact interfaces/contracts, target quadrant, active test layers with their `L*_SCOPE`/`L*_TOOL`/`L*_DIR` and matching `test-rules.md` rules, empty-stub rule, and verification timing note — so an isolated `test-author` subagent (or fresh chat) needs zero Phase 0 history.
+       2. **`Test Author Prompt`:** A completely self-contained, bias-free worker prompt containing ONLY the spec excerpt relevant to `T-[N]`, exact interfaces/contracts, target quadrant, active test layers with their effective `L*_SCOPE`/`L*_TOOL`/`L*_DIR` and matching `test-rules.md` rules, empty-stub rule, and verification timing note — so an isolated `test-author` subagent (or fresh chat) needs zero Phase 0 history.
        3. **`Implementer Prompt`:** A completely self-contained, bias-free worker prompt containing ONLY the spec excerpt relevant to `T-[N]`, expected production files/boundaries, frozen-test rule, and validation rules — so an isolated `implementer` subagent (or fresh chat) needs zero Phase 0 or Phase 2 discussion history.
 4. **HALT for Queue Confirmation:**
    - Show the created file path and task table, then **HALT** and tell the user the next step:
