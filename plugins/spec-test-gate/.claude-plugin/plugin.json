@@ -2,9 +2,9 @@
   "author": {
     "name": "STG-workflow"
   },
-  "description": "User-owned spec, dynamic mode-driven test-first gates, isolated subagent orchestration, and mutation audit.",
+  "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, configurable verification timing, isolated subagent orchestration, and mutation audit.",
   "displayName": "Spec-Test-Gate",
   "icon": "./icon.png",
   "name": "spec-test-gate",
-  "version": "2.0.0"
+  "version": "2.1.1"
 }

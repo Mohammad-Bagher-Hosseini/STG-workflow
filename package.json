@@ -1,19 +1,24 @@
 {
   "name": "dsh-spec-test-gate",
-  "version": "2.0.0",
-  "description": "Spec-Test-Gate (STG) v2.0: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with user-owned spec, dynamic test modes, isolated subagent orchestration, and mutation audit.",
+  "version": "2.1.1",
+  "description": "Spec-Test-Gate (STG) v2.1: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with split L1 Unit / L2 Integration / L3 System-Acceptance layers, orthogonal review & verify timing, isolated subagents, and idempotent GitHub-first CLI.",
   "type": "module",
   "main": "lib/index.js",
+  "bin": {
+    "stg": "./bin/stg.mjs"
+  },
   "icon": "./assets/icon.png",
   "scripts": {
     "sync": "node scripts/sync-adapters.mjs",
-    "sync:check": "node scripts/sync-adapters.mjs --check"
+    "sync:check": "node scripts/sync-adapters.mjs --check",
+    "doctor": "node bin/stg.mjs doctor"
   },
   "exports": {
     ".": "./lib/index.js",
     "./package.json": "./package.json"
   },
   "files": [
+    "bin",
     "core",
     "adapters",
     "lib",
@@ -41,33 +46,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
+    "url": "https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
   },
   "engines": {
-    "node": ">=20"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "*",
-    "@deepseek-ai/dsh-agent": "*",
-    "@deepseek-ai/dsh-commands": "*",
-    "@deepseek-ai/dsh-llm": "*",
-    "@deepseek-ai/dsh-skill": "*",
-    "@deepseek-ai/dsh-system-prompt": "*"
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/cordis": { "optional": true },
-    "@deepseek-ai/dsh-agent": { "optional": true },
-    "@deepseek-ai/dsh-commands": { "optional": true },
-    "@deepseek-ai/dsh-llm": { "optional": true },
-    "@deepseek-ai/dsh-skill": { "optional": true },
-    "@deepseek-ai/dsh-system-prompt": { "optional": true }
-  },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "engines": {
-      "dsh": ">=0.1.7-rc.1"
-    }
+    "node": ">=18"
   }
 }
