@@ -2,7 +2,7 @@
 #
 # All command names, descriptions, hints, and workflow text are inherited
 # dynamically at runtime from core/manifest.json + core/ + adapters/dsh/:
-#   /stg-init       Interactively configure .agents/stg/stack.env, layers/{l1,l2,l3}.env, and test-rules.md.
+#   /stg-init       Interactively configure, check (--check), or migrate (--migrate) .agents/stg/ with zero terminal commands.
 #   /stg-mode       Switch or create STG rigor modes (lite, standard, full, custom).
 #   /stg            Start an epic (Phase 0+1: user spec, N/N.M interrogation, tasks + prompts).
 #   /stg-test       Stage failing Red tests via isolated subagents (orthogonal review & verify timing).

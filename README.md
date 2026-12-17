@@ -1,94 +1,64 @@
 # Spec-Test-Gate (STG) v2.1
 
-Core-driven, test-first, mode-configurable, subagent-isolated workflow for AI-assisted software engineering — with a **single source of truth (`core/`)** inherited by **Claude Code**, **DeepSeek Harness (`dsh`)**, and **Google Antigravity (`agy`)**.
+Core-driven, test-first, mode-configurable, subagent-isolated workflow for AI-assisted software engineering — with a **single source of truth (`core/`)** inherited by **Claude Code / Claude Desktop**, **DeepSeek Harness (`dsh`)**, and **Google Antigravity (`agy`)**.
 
 STG enforces a clean division of labor: **the human owns the design; the AI interrogates, stages failing tests in isolated contexts, implements strictly from the approved spec, and audits invariants.**
 
 ## What's New in v2.1
 
-1. **Stack-Neutral Test Layer Philosophy (`L1 Unit`, `L2 Integration`, `L3 System ↔ Acceptance`):**
+1. **Harness-First, Zero-Terminal Experience:**
+   - Install and update STG straight from each harness's Plugins UI or slash commands — no terminal commands required for routine setup, health checks, or upgrades.
+   - `/stg-init` now supports `--check` (read-only health check & dry-run migration preview), `--migrate` (non-destructive key-preserving `.env` migration + legacy v2.0 key carryover), automatic `.agents/stg/.stg-manifest.json` tracking, and idempotent `.gitignore` management directly via the harness's native tools.
+2. **Stack-Neutral Test Layer Philosophy (`L1 Unit`, `L2 Integration`, `L3 System ↔ Acceptance`):**
    - Decoupled test level from protocol/tooling so pure backend APIs (e.g., Bruno on L3 Docker containers), CLIs, workers, and full-stack apps fit naturally.
    - Split per-layer settings into `.agents/stg/layers/{l1,l2,l3}.env` plus qualitative rules in `.agents/stg/test-rules.md`.
    - Configurable L3 external dependency policy (`L3_EXTERNAL_DEPS`: `mocked` = System, `live` = Acceptance, `mixed` = hybrid with service map) and user-controlled `L3_ALLOW_MUTATION_AUDIT` (interactively suggested as `false` for live/mixed without hard-locking `true`).
-2. **Orthogonal Review Mode & Verification Timing (`STG_REVIEW_MODE` vs `STG_VERIFY_TIMING`):**
+3. **Orthogonal Review Mode & Verification Timing (`STG_REVIEW_MODE` vs `STG_VERIFY_TIMING`):**
    - `STG_VERIFY_TIMING` (`end-of-phase` default | `per-task`) is independent of `STG_REVIEW_MODE` (`gated` | `no-review`) and can be overridden per layer (`L1_VERIFY_TIMING`, `L2_VERIFY_TIMING`, `L3_VERIFY_TIMING`).
    - In `end-of-phase` timing (even in `gated` mode), no intermediate builds or tests run between tasks: tasks become `Staged` (Phase 2) or `Implemented` (Phase 3), then verify together once at phase end before transitioning to `Red` or `Green`.
-3. **Flexible Report Modes (`L*_REPORT_MODE`) & Targeted Failure Routing (`Runtime.ResumeSubagent`):**
+4. **Flexible Report Modes (`L*_REPORT_MODE`) & Targeted Failure Routing (`Runtime.ResumeSubagent`):**
    - Per-layer report collection supports `terminal-auto` (agent executes & reads stdout), `terminal-manual` (agent prints commands and HALTs for user to run and paste output), and `file` (agent reads report from `L*_REPORT_DIR`).
    - When end-of-phase build/test verification fails, the `orchestrator` maps errors to the responsible task `T-[N]` and resumes that exact subagent via `Runtime.ResumeSubagent` (with focused single-task Fix fallback and 2-strike Circuit Breaker).
-4. **GitHub-First Idempotent Installer & Updater CLI (`bin/stg.mjs`):**
-   - Zero-dependency Node ESM CLI runnable directly via `npx github:Mohammad-Bagher-Hosseini/STG-workflow <cmd>` (`install`, `update`, `init`, `doctor`).
-   - Tracks `.agents/stg/.stg-manifest.json` (`stg_version`, `schema_version`, template hashes) and performs non-destructive key-preserving `.env` migrations without ever overwriting user values.
 
 ---
 
-## Install & Update (GitHub-First CLI)
+## Install & Update (Harness-First — No Terminal Needed)
 
-Run directly from GitHub without publishing to npm (pin to a release tag with `#v2.1.0` if desired):
+### Claude Desktop (Code Tab) & Claude Code
 
-```bash
-# Detect installed hosts (claude, dsh, agy) and install idempotently
-npx github:Mohammad-Bagher-Hosseini/STG-workflow install
+Install and update directly inside your session or the Plugins tab:
 
-# Preview planned changes without modifying anything
-npx github:Mohammad-Bagher-Hosseini/STG-workflow update --check
-
-# Update installed host plugins + non-destructively migrate current project's .agents/stg/
-npx github:Mohammad-Bagher-Hosseini/STG-workflow update --project
-
-# Scaffold or migrate .agents/stg/ in the current target project
-npx github:Mohammad-Bagher-Hosseini/STG-workflow init
-
-# Verify hosts, manifest version, active layer configs, and .gitignore block
-npx github:Mohammad-Bagher-Hosseini/STG-workflow doctor
-```
-
-### Manual Host Installation
-
-#### Claude Code
-
-```bash
+```text
 /plugin marketplace add Mohammad-Bagher-Hosseini/STG-workflow
 /plugin install spec-test-gate@spec-test-gate-marketplace
 ```
 
-Local validation:
+To update later inside Claude:
 
-```bash
-claude --plugin-dir ./plugins/spec-test-gate
-claude plugin validate ./plugins/spec-test-gate
-claude plugin validate .
+```text
+/plugin marketplace update spec-test-gate-marketplace
+/plugin update spec-test-gate@spec-test-gate-marketplace
 ```
 
-#### DeepSeek Harness (`dsh`)
+Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`) to inspect or migrate `.agents/stg/` without leaving the harness.
 
-```bash
-dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow
-```
+### DeepSeek Harness (`dsh`)
 
-Restart `dsh web`. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
+Add `github:Mohammad-Bagher-Hosseini/STG-workflow` from the **Plugins** page (or via `dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow`), restart the harness, and use `/stg-init`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean` directly. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
 
-#### Google Antigravity (`agy`)
+### Google Antigravity (`agy`)
 
-```bash
-agy plugin install Mohammad-Bagher-Hosseini/STG-workflow
-```
-
-Local validation:
-
-```bash
-agy plugin validate ./plugins/spec-test-gate
-```
+Install `Mohammad-Bagher-Hosseini/STG-workflow` from the Antigravity Plugins manager (or via `agy plugin install Mohammad-Bagher-Hosseini/STG-workflow`) and invoke the synced phase skills directly in your workspace.
 
 ---
 
 ## Canonical Command Map (Inherited Across All Adapters)
 
-All platforms inherit their canonical command names, descriptions, and argument hints from `core/manifest.json` (in Claude Code, namespaced under `/spec-test-gate:<name>`):
+All platforms inherit their canonical command names, descriptions, and argument hints from `core/manifest.json` (in Claude Code / Claude Desktop, namespaced under `/spec-test-gate:<name>`):
 
 | Command | Phase | What happens |
 | :--- | :--- | :--- |
-| `/stg-init [--force]` | Setup | Interactively configures `.agents/stg/stack.env`, active `.agents/stg/layers/{l1,l2,l3}.env`, and `.agents/stg/test-rules.md`. |
+| `/stg-init [--check \| --migrate \| --force]` | Setup & Health | Interactively configures `.agents/stg/stack.env`, active `.agents/stg/layers/{l1,l2,l3}.env`, `.agents/stg/test-rules.md`, `.stg-manifest.json`, and managed `.gitignore` block; `--check` runs read-only diagnostics; `--migrate` upgrades schema non-destructively. |
 | `/stg-mode [list \| <name> \| create <name>]` | Config | Switches built-in presets (`lite`, `standard`, `full`) or creates/activates custom profiles in `.agents/stg/modes/<name>.env`. |
 | `/stg [context]` | Phase 0 + 1 | User writes spec; AI interrogates (`QUESTION [N]` / `SUGGESTION [N.M]` / `SUGGESTION [S-K]`); user decomposes tasks; writes `.agents/stg/<slug>/task_queue.md` with per-task Summaries & isolated prompts. |
 | `/stg-test [T-01] [--epic slug] [--no-review]` | Phase 2 | Orchestrator spawns isolated `test-author` subagent(s) to stage failing behavioral Red tests across active layers with orthogonal review & verify timing. |
@@ -116,13 +86,13 @@ All platforms inherit their canonical command names, descriptions, and argument 
 
 ## Project State Layout (Target Repository)
 
-STG only writes inside `.agents/stg/` in your target project (plus an optional idempotent `.agents/stg/reports/` block in `.gitignore`), never modifying `AGENTS.md`:
+STG only writes inside `.agents/stg/` in your target project (plus an idempotent `.agents/stg/reports/` block in `.gitignore`), never modifying `AGENTS.md`:
 
 ```text
 your-project/
   .agents/
     stg/
-      .stg-manifest.json         # Installed version, schema_version, template hashes
+      .stg-manifest.json         # Installed version, schema_version, user-owned file list
       stack.env                  # Global mode, review mode, verify timing & shared commands
       layers/
         l1.env                   # L1 Unit runtime, tool, dir, command, report mode, timing
@@ -131,7 +101,7 @@ your-project/
       test-rules.md              # Qualitative testing rules per layer (+ mixed external dep map)
       modes/
         hotfix.env               # Optional custom user-defined mode profiles
-      reports/                   # File-based test reports (gitignored by default)
+      reports/                   # File-based test reports (gitignored via managed block)
         l1/ l2/ l3/
       login-api/
         task_queue.md            # Final spec, mode snapshot, task table, per-task summaries & prompts
@@ -139,10 +109,22 @@ your-project/
 
 ---
 
+## Optional Headless / Automation CLI (`bin/stg.mjs`)
+
+For CI, scripting, or managing multiple hosts from one command (completely optional — regular users do everything inside their harness):
+
+```bash
+npx github:Mohammad-Bagher-Hosseini/STG-workflow install
+npx github:Mohammad-Bagher-Hosseini/STG-workflow update --project --check
+npx github:Mohammad-Bagher-Hosseini/STG-workflow init
+npx github:Mohammad-Bagher-Hosseini/STG-workflow doctor
+```
+
+---
+
 ## Repository Architecture & Syncing Adapters
 
 ```text
-bin/stg.mjs                      # Zero-dep GitHub-first idempotent installer/updater/doctor CLI
 core/                            # Single Source of Truth
   manifest.json                  # Canonical metadata, layers, presets, command names & hints
   rules/workflow.md              # Universal rules, gates, capabilities
@@ -156,6 +138,7 @@ adapters/                        # Platform capability bindings (UI.AskInteracti
   antigravity/
 
 lib/index.js                     # DeepSeek Harness runtime loader (reads core/ directly)
+bin/stg.mjs                      # Optional zero-dep GitHub-first CLI for automation/headless workflows
 scripts/sync-adapters.mjs        # Syncs static Claude & Antigravity files from core/ + adapters/
 plugins/spec-test-gate/          # Synced Claude Code & Google Antigravity plugin bundle
 ```

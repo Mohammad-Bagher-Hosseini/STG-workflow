@@ -21,34 +21,35 @@ STG separates **test level** from **protocol or tooling** so the workflow fits b
 
 ## 2. Universal Rules
 
-1. **Comment Policy:** All code comments MUST be in English, each on its own standalone line (above or below the code line). Never place trailing inline comments on the same line as code.
-2. **Deterministic TDD:** Never assume unverified logic. Rely strictly on user-approved specs, explicit contracts, and test assertions.
-3. **User Owns the Design:** The AI MUST NEVER write the spec on behalf of the user. The user writes the spec with every touched artifact and complete step-by-step logic. If the user tries to offload design ("you decide"), push back and force a decision.
-4. **Hierarchical Numbering (Spec & Decomposition):**
+1. **Harness-First / Zero-Terminal UX:** Users MUST be able to install, update, initialize, check, migrate, and operate the entire STG workflow directly inside their host harness's Plugins UI and slash commands (`/stg-init`, `/stg-init --check`, `/stg-init --migrate`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean`). NEVER instruct the user to leave the harness and run external `node` / `npx` CLI commands for routine setup, diagnostics, or migration — perform file inspection, manifest tracking, `.gitignore` upserts, and schema migration directly using the harness's native tools.
+2. **Comment Policy:** All code comments MUST be in English, each on its own standalone line (above or below the code line). Never place trailing inline comments on the same line as code.
+3. **Deterministic TDD:** Never assume unverified logic. Rely strictly on user-approved specs, explicit contracts, and test assertions.
+4. **User Owns the Design:** The AI MUST NEVER write the spec on behalf of the user. The user writes the spec with every touched artifact and complete step-by-step logic. If the user tries to offload design ("you decide"), push back and force a decision.
+5. **Hierarchical Numbering (Spec & Decomposition):**
    - Questions use a strictly monotonic top-level counter per phase: `QUESTION [1]:`, `QUESTION [2]:`, ... (continuing across follow-up rounds without resetting).
    - Suggestions directly answering or proposing options for `QUESTION [N]` MUST inherit `N` with a decimal sub-index: `SUGGESTION [N.1]:`, `SUGGESTION [N.2]:`, ...
    - Standalone suggestions not tied to a specific question (such as missed edge cases or proposed task splits) MUST use `SUGGESTION [S-1]:`, `SUGGESTION [S-2]:`, ...
    - Behavior quadrants keep `Q1`–`Q4` labels so reply handles never collide.
-5. **Project State Boundary (`.agents/stg/`):**
+6. **Project State Boundary (`.agents/stg/`):**
    - ALL project state lives strictly inside `<project-root>/.agents/stg/`:
      - `.agents/stg/stack.env` — global policy, active mode, review mode, verification timing, and shared build/lint/format/regression/mutation commands.
      - `.agents/stg/layers/{l1,l2,l3}.env` — per-layer runtime, tool, directory, lifecycle, external dependency policy (L3), report mode, and optional timing override.
      - `.agents/stg/test-rules.md` — human-authored qualitative testing conventions per layer (and external dependency map when `L3_EXTERNAL_DEPS="mixed"`).
      - `.agents/stg/modes/<name>.env` — user-defined custom mode profiles.
-     - `.agents/stg/reports/{l1,l2,l3}/` — file-based test reports (gitignored by default).
-     - `.agents/stg/.stg-manifest.json` — installed version, schema version, and managed-file hashes for idempotent updates.
+     - `.agents/stg/reports/{l1,l2,l3}/` — file-based test reports (gitignored via an idempotent managed block in `.gitignore`).
+     - `.agents/stg/.stg-manifest.json` — installed version, schema version, and user-owned file inventory for idempotent checks and future upgrades.
      - `.agents/stg/<epic-slug>/task_queue.md` — epic spec, active mode snapshot, task table, and per-task summaries + isolated prompts.
    - NEVER copy plugin files into the project, NEVER create a top-level `templates/` folder in the project, and NEVER modify `AGENTS.md`.
    - Scope guard: ALWAYS operate inside the TARGET project repository, never inside the `STG-workflow` plugin repo itself.
-6. **Dynamic Active-Layers-Red Gate (No Bypass):**
+7. **Dynamic Active-Layers-Red Gate (No Bypass):**
    - Active test layers come from `STG_TEST_LAYERS` in `.agents/stg/stack.env` (subset of `L1`, `L2`, `L3`) and are snapshotted into each epic's `task_queue.md`.
    - A task is test-complete ONLY when EVERY active layer in `STG_TEST_LAYERS` has failing tests verified as **pure behavioral Red** (failing on assertions, not compile/config/network errors) with empty stubs only.
    - Tasks written under `end-of-phase` timing carry intermediate status **`Staged`** (Phase 2) or **`Implemented`** (Phase 3) until the verification run proves them **`Red`** or **`Green`**.
    - `/stg-implement` MUST refuse any task whose active layers are not all verified **`Red`** (including tasks still `Staged` or `pending`) and send the user back to `/stg-test`.
-7. **Strict Context Isolation (Bias Prevention):**
+8. **Strict Context Isolation (Bias Prevention):**
    - The AI that writes tests (`test-author`) or production code (`implementer`) MUST NOT carry Phase 0 design-discussion bias or unrelated tasks in its context.
    - Isolation is achieved via `Runtime.SpawnSubagent` (orchestrator spawns a clean per-task worker with ONLY that task's isolated prompt, active layer configs, and relevant `test-rules.md` sections), OR via Fresh-Session Handoff when subagents are unavailable.
-8. **Orthogonal Review Mode & Verification Timing:**
+9. **Orthogonal Review Mode & Verification Timing:**
    - **`STG_REVIEW_MODE`** controls human approval HALTs between tasks:
      - `gated` (default): process **EXACTLY ONE task** per turn (`ACTIVE_TASK: T-01 | LOCKED_OUT_TASKS: T-02..T-0N`), then **HALT** for user review.
      - `no-review` (`--no-review` flag or `STG_REVIEW_MODE="no-review"`): process the queue sequentially (`T-01` -> `T-02` -> ...) without human HALTs between tasks.
@@ -56,11 +57,11 @@ STG separates **test level** from **protocol or tooling** so the workflow fits b
      - `end-of-phase` (default): NO intermediate build or test execution between tasks (in either `gated` or `no-review` mode). Each task transitions to `Staged` (Phase 2) or `Implemented` (Phase 3); at the end of the phase, `orchestrator` runs builds and all `end-of-phase` layers once and reports results together.
      - `per-task`: run the layer's verification immediately after each task finishes (useful when fast layers like `L1` should verify per task while heavier layers like `L3` verify at `end-of-phase`).
    - **Targeted Failure Routing (`Runtime.ResumeSubagent`):** When an end-of-phase build or test run fails, `orchestrator` maps each error/failure to its responsible task `T-[N]` and resumes that exact task's subagent (or dispatches a focused Fix worker/handoff with `T-[N]`'s prompt, diff, and failure log), re-verifying afterwards with a **2-strike Circuit Breaker HALT** per task.
-9. **Report Collection Modes (`L*_REPORT_MODE`):**
-   - `terminal-auto` (default): the agent/orchestrator executes the command in its terminal and reads stdout/stderr and exit code directly.
-   - `terminal-manual`: the orchestrator prints the exact command (including any `ENV_UP`/`PREPARE` steps), **HALTS**, and waits for the user to run it in their own terminal and paste the output back.
-   - `file`: the test command writes a report inside `L*_REPORT_DIR` and the agent reads the generated report file.
-10. **L3 External Dependency & Safety Rules (`L3_EXTERNAL_DEPS`):**
+10. **Report Collection Modes (`L*_REPORT_MODE`):**
+    - `terminal-auto` (default): the agent/orchestrator executes the command in its terminal and reads stdout/stderr and exit code directly.
+    - `terminal-manual`: the orchestrator prints the exact command (including any `ENV_UP`/`PREPARE` steps), **HALTS**, and waits for the user to run it in their own terminal and paste the output back.
+    - `file`: the test command writes a report inside `L*_REPORT_DIR` and the agent reads the generated report file.
+11. **L3 External Dependency & Safety Rules (`L3_EXTERNAL_DEPS`):**
     - `mocked` = System test (project-owned infra is real; third-party services are stubbed/mocked).
     - `live` = Acceptance test (connects directly to real/sandbox external services).
     - `mixed` = Hybrid System/Acceptance (service-by-service map documented in `.agents/stg/test-rules.md`).

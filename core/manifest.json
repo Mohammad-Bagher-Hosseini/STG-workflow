@@ -75,10 +75,10 @@
     {
       "id": "init",
       "name": "stg-init",
-      "description": "Interactively configure .agents/stg/stack.env, per-layer configs (.agents/stg/layers/{l1,l2,l3}.env), and test-rules.md.",
-      "argumentHint": "[--force]",
+      "description": "Interactively configure, inspect (--check), or non-destructively migrate (--migrate) .agents/stg/ config, layer files, manifest, and .gitignore.",
+      "argumentHint": "[--check | --migrate | --force]",
       "phaseFile": "phases/init.md",
-      "kickoff": "Follow Phase: init from the spec-test-gate core bundle. Inspect the project only for suggestions, then ask the user interactively (via UI.AskInteractive, or numbered text fallback) for global STG settings and ONLY the active test-layer configs under .agents/stg/layers/{l1,l2,l3}.env plus .agents/stg/test-rules.md. Never write outside .agents/stg/ and never touch AGENTS.md."
+      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using ONLY the host harness's native file tools and UI.AskInteractive (zero terminal required). Support --check (read-only diagnostics and migration preview), --migrate (non-destructive schema migration preserving all user values), and default/--force interactive setup of .agents/stg/stack.env, active .agents/stg/layers/l*.env, .agents/stg/test-rules.md, .agents/stg/.stg-manifest.json, and the managed .gitignore block. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
     },
     {
       "id": "mode",

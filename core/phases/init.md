@@ -1,23 +1,65 @@
 # Phase: Init (`/stg-init`)
 
-Configure `.agents/stg/stack.env`, per-layer configs (`.agents/stg/layers/{l1,l2,l3}.env`), and `.agents/stg/test-rules.md` in the CURRENT target project directory by asking the user only for the workflow variables that matter. There are **NO hardcoded framework templates**.
+Configure, inspect (`--check`), or non-destructively migrate (`--migrate`) STG project state under `.agents/stg/` in the CURRENT target project directory — **100% inside the host harness (zero terminal commands required)**. There are **NO hardcoded framework templates**.
 
 ## Syntax
 
 ```text
-/stg-init [--force]
+/stg-init [--check | --migrate | --force]
 ```
 
-## Scope Guard
+## Scope Guard & Zero-Terminal Contract
 
 - Run ONLY inside a target project repository, never inside `STG-workflow`.
-- Create or update ONLY files under `.agents/stg/` (plus optional managed `.agents/stg/reports/` entry in `.gitignore`).
+- Perform ALL checks, directory/file writes, non-destructive `.env` migrations, `.stg-manifest.json` updates, and `.gitignore` managed-block upserts directly via the harness's native file tools. NEVER tell the user to open a terminal or run `node`/`npx` scripts.
+- Write ONLY under `.agents/stg/` plus the idempotent STG managed block inside `.gitignore` (for `.agents/stg/reports/`).
 - Never copy plugin files into the project and never touch `AGENTS.md`.
 
-## Steps
+## Mode A — Read-Only Health Check & Dry-Run (`/stg-init --check`)
+
+When `--check` is passed, **DO NOT modify or create any file**. Inspect the project and output a concise status report:
+
+1. **Manifest Check (`.agents/stg/.stg-manifest.json`):**
+   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.1.0`, `schema_version: 2`).
+2. **Global Config Check (`.agents/stg/stack.env`):**
+   - Report active `STG_MODE`, `STG_TEST_LAYERS`, `STG_REVIEW_MODE`, `STG_VERIFY_TIMING`, and any missing keys compared to `templates/stack.env.template` (flag any legacy v2.0 keys such as `L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`, `MIGRATION_CMD` that can be migrated cleanly into `layers/`).
+3. **Active Layer Configs (`.agents/stg/layers/{l1,l2,l3}.env`):**
+   - For every layer listed in `STG_TEST_LAYERS`, check that `l<N>.env` exists, its `L<N>_CMD` is non-empty, and no schema keys are missing compared to `templates/layers/l<N>.env.template`. Report `L<N>_RUNTIME`, `L<N>_REPORT_MODE`, and effective verify timing.
+4. **Testing Rules & `.gitignore`:**
+   - Check whether `.agents/stg/test-rules.md` exists.
+   - Check whether `.gitignore` contains the managed block `# >>> STG-WORKFLOW MANAGED START` ... `# <<< STG-WORKFLOW MANAGED END` ignoring `.agents/stg/reports/`.
+5. **Actionable Next Step (`UI.AskInteractive`):**
+   - Print a clean summary table (`OK` | `MISSING` | `MIGRATE` | `WARN`).
+   - If everything is healthy, confirm `STG v2.1.0 project state is up-to-date and ready.` and stop.
+   - If anything is missing or outdated, offer via `UI.AskInteractive` (or numbered choices) to run `/stg-init --migrate` (non-destructive) or `/stg-init` (full setup) — and **HALT** without changing files until the user confirms.
+
+## Mode B — Idempotent Non-Destructive Migration (`/stg-init --migrate`)
+
+When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.1.0`, `schema_version: 2`):
+
+1. **Key-Preserving `.env` Merge:**
+   - Never overwrite any existing non-empty key in `.agents/stg/stack.env` or `.agents/stg/layers/l*.env`.
+   - Append only missing keys from `templates/stack.env.template` and `templates/layers/l*.env.template` with their documented comments and default values.
+   - If legacy v2.0 keys exist in `stack.env` (`L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`, `MIGRATION_CMD`), copy their values into the corresponding empty fields (`L1_CMD`, `L2_CMD`, `L3_CMD`, `L2_PREPARE_CMD`) in `.agents/stg/layers/l*.env` without deleting anything from `stack.env`.
+2. **Ensure Supporting Files (Non-Destructive):**
+   - Create `.agents/stg/test-rules.md` from `templates/test-rules.md.template` ONLY if missing.
+   - Ensure `.agents/stg/modes/` and (when any layer uses `file` report mode) `.agents/stg/reports/{l1,l2,l3}/` exist.
+3. **Update Manifest & Managed `.gitignore` Block:**
+   - Perform Step 4 of Mode C below (idempotent `.stg-manifest.json` + `.gitignore` managed block).
+4. **Prompt Only for Missing Required Layer Commands:**
+   - If any active layer in `STG_TEST_LAYERS` still has a blank `L<N>_CMD`, ask ONLY for those missing values via `UI.AskInteractive` and save them.
+5. **Report:** Print exact per-file status (`UNCHANGED` | `MIGRATED` | `CREATED`) so repeated runs are cleanly idempotent.
+
+## Mode C — Interactive Setup (`/stg-init` or `/stg-init --force`)
 
 1. **Existing Config Check:**
-   - If `.agents/stg/stack.env` already exists and `--force` is absent, display its current contents and existing `.agents/stg/layers/*.env` files, then **HALT**, instructing the user to re-run `/stg-init --force` to overwrite (or `/stg-mode` to adjust mode settings only).
+   - If `.agents/stg/stack.env` already exists and `--force` is absent:
+     - Run Mode A's inspection first and show the current status.
+     - If schema/manifest is outdated or missing keys, offer via `UI.AskInteractive`:
+       1. Run non-destructive migration (`/stg-init --migrate`, preserves all values).
+       2. Re-initialize from scratch (`/stg-init --force`).
+       3. Keep current config unchanged and stop.
+     - If already up-to-date, show current config and **HALT** (reminding the user they can use `/stg-mode` to switch modes or `/stg-init --force` to overwrite).
 2. **Light Project Inspection (Suggestions Only):**
    - Quickly inspect top-level project files (e.g., `go.mod`, `package.json`, `pyproject.toml`, `Makefile`, `docker-compose.yml`, `bruno.json`) purely to propose sensible default options. NEVER write config files without asking the user first.
 3. **Interactive Variable Collection (`UI.AskInteractive`):**
@@ -44,7 +86,30 @@ Configure `.agents/stg/stack.env`, per-layer configs (`.agents/stg/layers/{l1,l2
         - `BUILD_CHECK_CMD`, `LINT_CMD`, `FORMAT_CMD`, `REGRESSION_TEST_CMD`, `MUTATION_CMD`.
      4. **Qualitative Testing Rules (`.agents/stg/test-rules.md`):**
         - Ask whether the user wants to record specific layer conventions now (e.g., Bruno folder/env structure, seed/cleanup rules, or `L3_EXTERNAL_DEPS="mixed"` service map) or start from the clean template.
-4. **Write & Confirm:**
-   - Ensure `.agents/stg/`, `.agents/stg/layers/`, and (if any layer uses `file` report mode) `.agents/stg/reports/` exist.
+4. **Write State, Manifest & Idempotent `.gitignore` Block:**
+   - Ensure `.agents/stg/`, `.agents/stg/layers/`, `.agents/stg/modes/`, and (if any layer uses `file` report mode) `.agents/stg/reports/` exist.
    - Write `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md` using exact variable names from `core/templates/`.
-   - Print a concise summary of written files and confirm the next step: run `/stg` to start an epic (or `/stg-mode` anytime to switch/create modes).
+   - Write or update `.agents/stg/.stg-manifest.json` (preserving `installed_at` if already present):
+     ```json
+     {
+       "stg_version": "2.1.0",
+       "schema_version": 2,
+       "installed_via": "harness",
+       "installed_at": "<ISO-8601 timestamp>",
+       "updated_at": "<ISO-8601 timestamp>",
+       "user_owned_files": [
+         ".agents/stg/stack.env",
+         ".agents/stg/layers/l1.env",
+         ".agents/stg/layers/l2.env",
+         ".agents/stg/layers/l3.env",
+         ".agents/stg/test-rules.md"
+       ]
+     }
+     ```
+   - Upsert the following idempotent block in `<project-root>/.gitignore` (create `.gitignore` if missing; replace only between markers if already present; never duplicate lines or touch user rules):
+     ```gitignore
+     # >>> STG-WORKFLOW MANAGED START
+     .agents/stg/reports/
+     # <<< STG-WORKFLOW MANAGED END
+     ```
+   - Print a concise summary of written/migrated files and confirm the next step: run `/stg` to start an epic (or `/stg-mode` anytime to switch/create modes, or `/stg-init --check` anytime to verify health).
