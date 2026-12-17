@@ -1,7 +1,7 @@
 {
   "name": "spec-test-gate",
   "displayName": "Spec-Test-Gate",
-  "version": "2.1.1",
-  "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, configurable verification timing, isolated subagent orchestration, and mutation audit.",
+  "version": "2.2.0",
+  "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with natural-language /stg-config, isolated subagent orchestration, and mutation audit.",
   "author": "STG-workflow"
 }

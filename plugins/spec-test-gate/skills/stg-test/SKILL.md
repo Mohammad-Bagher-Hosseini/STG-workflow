@@ -24,12 +24,12 @@ Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `
   - If `--epic <slug>` is given, use `.agents/stg/<slug>/task_queue.md`.
   - If omitted and exactly one `.agents/stg/*/task_queue.md` exists, use it.
   - If several exist, ask the user which epic via `UI.AskInteractive` (or text) and HALT.
-- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md`.
+- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md`, resolving any omitted override-only keys from the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) and `core/manifest.json` `defaults`.
 - Determine effective review mode:
   - `--no-review` flag -> `no-review` mode.
-  - Otherwise inherit `STG_REVIEW_MODE` from `.agents/stg/stack.env` (default `gated`).
+  - Otherwise inherit effective `STG_REVIEW_MODE` (default `gated`).
 - Determine effective verification timing per active layer:
-  - For each active layer `L*`, use `L*_VERIFY_TIMING` if `per-task` or `end-of-phase`; otherwise inherit `STG_VERIFY_TIMING` from `.agents/stg/stack.env` (default `end-of-phase`).
+  - For each active layer `L*`, use `L*_VERIFY_TIMING` if `per-task` or `end-of-phase`; otherwise inherit effective `STG_VERIFY_TIMING` (default `end-of-phase`).
 - **STRICT SINGLE-TASK LOCK (Gated Mode):**
   - When effective review mode is `gated`, this command MUST process **EXACTLY ONE task** per turn:
     - If `T-[N]` is supplied, target ONLY `T-[N]`.
@@ -44,19 +44,19 @@ Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `
 ## HARD RULE — Tests Before Logic
 
 - `test-author` MUST NOT write production/business logic.
-- Only failing tests for the active layers (`L1` Unit, `L2` Integration, `L3` System/Acceptance) respecting each layer's `L*_SCOPE`, `L*_TOOL`, `L*_DIR`, and `.agents/stg/test-rules.md`, plus minimal empty compilable stubs (`TODO` / empty return).
+- Only failing tests for the active layers (`L1` Unit, `L2` Integration, `L3` System/Acceptance) respecting each layer's effective `L*_SCOPE`, `L*_TOOL`, `L*_DIR`, and `.agents/stg/test-rules.md`, plus minimal empty compilable stubs (`TODO` / empty return).
 - If any test passes because of stub content, delete that logic and re-verify pure behavioral Red.
 
 ## Execution Flow (Orchestrator + Subagents with Fallback)
 
-Check `STG_SUBAGENT_MODE` in `.agents/stg/stack.env` (`auto`, `force-subagent`, `fresh-session`) and whether `Runtime.SpawnSubagent` is supported by the host platform:
+Check effective `STG_SUBAGENT_MODE` (`auto`, `force-subagent`, `fresh-session`) and whether `Runtime.SpawnSubagent` is supported by the host platform:
 
 ### Path A — Subagent Orchestration (`Runtime.SpawnSubagent` available and mode != `fresh-session`)
 
 The current session acts strictly as **`orchestrator`** (it MUST NOT write test files or source files directly):
 
 1. **Per-Task Staging Loop:** For the target task `T-[N]`:
-   - Extract ONLY `T-[N]`'s `Summary`, `Test Author Prompt`, active layer configs from `.agents/stg/layers/l*.env`, and matching sections of `.agents/stg/test-rules.md`. Do NOT pass other tasks' prompts or Phase 0 chat history.
+   - Extract ONLY `T-[N]`'s `Summary`, `Test Author Prompt`, effective active layer configs (from `.agents/stg/layers/l*.env` + manifest defaults), and matching sections of `.agents/stg/test-rules.md`. Do NOT pass other tasks' prompts or Phase 0 chat history.
    - Tell the subagent explicitly which active layers are `per-task` (verify immediately) and which are `end-of-phase` (skip intermediate build/test execution).
    - Spawn an isolated **`test-author`** subagent via `Runtime.SpawnSubagent` for ONLY `T-[N]` and record its `subagent_id` plus staged test/stub file paths.
    - Update `T-[N]`'s row in `.agents/stg/<slug>/task_queue.md`:
@@ -68,12 +68,12 @@ The current session acts strictly as **`orchestrator`** (it MUST NOT write test 
 2. **End-of-Phase Verification (for all active layers with effective timing `end-of-phase`):**
    - Run `BUILD_CHECK_CMD` (if configured) once to confirm all staged tests and stubs compile cleanly.
    - For each active `end-of-phase` layer (`L1`, `L2`, `L3`):
-     - Honor `L*_ENV_LIFECYCLE` (`per-run` runs `L*_ENV_UP_CMD` -> `L*_HEALTHCHECK_CMD` -> `L*_PREPARE_CMD` once; `manual` skips auto up/down).
-     - Execute according to `L*_REPORT_MODE`:
+     - Honor effective `L*_ENV_LIFECYCLE` (`per-run` runs `L*_ENV_UP_CMD` -> `L*_HEALTHCHECK_CMD` -> `L*_PREPARE_CMD` once; `manual` skips auto up/down).
+     - Execute according to effective `L*_REPORT_MODE`:
        - `terminal-auto`: run `L*_EXEC_PREFIX` + `L*_CMD` and read stdout/stderr + exit code.
        - `terminal-manual`: print the exact command(s), **HALT**, and wait for the user to run them and paste the terminal output back.
        - `file`: run the command and read the report written to `L*_REPORT_DIR`.
-     - Run `L*_ENV_DOWN_CMD` once (if configured and `L*_ENV_LIFECYCLE="per-run"`).
+     - Run `L*_ENV_DOWN_CMD` once (if configured and effective `L*_ENV_LIFECYCLE="per-run"`).
    - **Verify Pure Behavioral Red:**
      - Every staged task's tests must fail on **behavioral assertions** — NOT compile errors, missing imports, or external-service network/DNS/5xx/rate-limit errors (when `L3_EXTERNAL_DEPS` is `live` or `mixed`), and NOT pass unexpectedly due to stub logic.
      - If any task fails to reach pure behavioral Red: map the exact error/file to its owner `T-[N]` and resume `T-[N]`'s recorded worker via **`Runtime.ResumeSubagent`** with the error report (or dispatch a focused Fix worker if Resume is unavailable). Re-run verification. Apply a **2-strike Circuit Breaker HALT** per task if it still fails.
@@ -90,7 +90,7 @@ To prevent context bias when subagents cannot be spawned:
 
 ## Platform Capability Binding (Google Antigravity)
 
-- **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
-- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
+- **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
+- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
 - **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
-- **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
+- **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
