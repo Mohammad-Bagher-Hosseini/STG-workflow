@@ -1,7 +1,7 @@
 {
   "name": "dsh-spec-test-gate",
-  "version": "2.1.1",
-  "description": "Spec-Test-Gate (STG) v2.1: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with split L1 Unit / L2 Integration / L3 System-Acceptance layers, orthogonal review & verify timing, isolated subagents, and idempotent GitHub-first CLI.",
+  "version": "2.2.0",
+  "description": "Spec-Test-Gate (STG) v2.2: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with Quickstart override-only config, natural-language /stg-config, split L1/L2/L3 test layers, isolated subagents, and idempotent GitHub-first CLI.",
   "type": "module",
   "main": "lib/index.js",
   "bin": {
@@ -21,6 +21,7 @@
     "bin",
     "core",
     "adapters",
+    "docs",
     "lib",
     "scripts",
     "cordis.patch.yml",
@@ -46,7 +47,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
+    "url": "git+https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
   },
   "engines": {
     "node": ">=18"

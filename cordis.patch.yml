@@ -1,8 +1,9 @@
-# dsh-spec-test-gate — Spec-Test-Gate v2.1 workflow for DeepSeek Harness.
+# dsh-spec-test-gate — Spec-Test-Gate v2.2 workflow for DeepSeek Harness.
 #
 # All command names, descriptions, hints, and workflow text are inherited
 # dynamically at runtime from core/manifest.json + core/ + adapters/dsh/:
-#   /stg-init       Interactively configure, check (--check), or migrate (--migrate) .agents/stg/ with zero terminal commands.
+#   /stg-init       Quickstart setup (--advanced for full setup), --check diagnostics, or --migrate (zero terminal).
+#   /stg-config     Change any STG behavior in plain language (no manual .env editing required).
 #   /stg-mode       Switch or create STG rigor modes (lite, standard, full, custom).
 #   /stg            Start an epic (Phase 0+1: user spec, N/N.M interrogation, tasks + prompts).
 #   /stg-test       Stage failing Red tests via isolated subagents (orthogonal review & verify timing).

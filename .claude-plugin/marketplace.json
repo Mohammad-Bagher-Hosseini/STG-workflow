@@ -1,12 +1,12 @@
 {
-  "description": "Marketplace for the Spec-Test-Gate v2.1.1 workflow plugin.",
+  "description": "Marketplace for the Spec-Test-Gate v2.2.0 workflow plugin.",
   "name": "spec-test-gate-marketplace",
   "owner": {
     "name": "STG-workflow"
   },
   "plugins": [
     {
-      "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, configurable verification timing, isolated subagent orchestration, and mutation audit.",
+      "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with natural-language /stg-config, isolated subagent orchestration, and mutation audit.",
       "name": "spec-test-gate",
       "source": "./plugins/spec-test-gate"
     }
