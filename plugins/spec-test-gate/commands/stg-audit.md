@@ -1,5 +1,5 @@
 ---
-description: Run mutation audit and final All-Green verification across active test layers.
+description: "Run mutation audit and final All-Green verification across active test layers (respecting L3_ALLOW_MUTATION_AUDIT and L*_REPORT_MODE)."
 argument-hint: "[--epic slug]"
 ---
 
@@ -19,23 +19,25 @@ Follow the `auditor` agent contract to prove that the test suite actually guards
 
 ## Steps
 
-1. Read `.agents/stg/stack.env` and resolve `.agents/stg/<slug>/task_queue.md`.
-2. Confirm every task in the epic has `Impl Status = Green`. If any task is still pending, HALT and direct the user to finish `/stg-implement` first.
-3. If `Runtime.SpawnSubagent` is available and `STG_SUBAGENT_MODE != "fresh-session"`, spawn an isolated **`auditor`** subagent with the epic spec, implemented file list, and active test commands. Otherwise execute the `auditor` contract directly.
+1. Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, `.agents/stg/test-rules.md`, and resolve `.agents/stg/<slug>/task_queue.md`.
+2. Confirm every task in the epic has `Impl Status = Green`. If any task is still `pending` or `Implemented`, HALT and direct the user to finish `/stg-implement` verification first.
+3. If `Runtime.SpawnSubagent` is available and `STG_SUBAGENT_MODE != "fresh-session"`, spawn an isolated **`auditor`** subagent with the epic spec, implemented file list, active layer configs, and `L3_ALLOW_MUTATION_AUDIT` policy. Otherwise execute the `auditor` contract directly.
 4. **Mutation Verification:**
+   - Check `L3_ALLOW_MUTATION_AUDIT` in `.agents/stg/layers/l3.env`. If `L3` is active and `L3_ALLOW_MUTATION_AUDIT="false"`, do NOT inject mutations against `L3` (run mutation checks against active `L1`/`L2` layers and note this clearly in the audit report).
    - If `MUTATION_CMD` is configured in `.agents/stg/stack.env`, run it and inspect surviving mutants.
    - Additionally (or when `MUTATION_CMD` is blank), select core domain invariants from the epic (boundary checks, auth gates, state locks, rollback rules) and inject controlled temporary mutations one by one (invert conditionals, bypass validation, alter return codes).
-   - Run all active layers in `STG_TEST_LAYERS` (`L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`):
+   - Run all mutation-eligible active layers honoring each layer's `L*_ENV_LIFECYCLE` and `L*_REPORT_MODE` (`terminal-auto`, `terminal-manual`, or `file`):
      - **FAIL** = invariant genuinely guarded (good).
      - **PASS** = **mirage test** detected — flag exact invariant and test file for reinforcement.
    - Cleanly revert each temporary mutation (`git checkout -- <file>`) immediately after verifying.
 5. **Final All-Green Validation:**
-   - Run `LINT_CMD` (if set) and full validation across every active layer in `STG_TEST_LAYERS` plus `REGRESSION_TEST_CMD`.
+   - Run `BUILD_CHECK_CMD` (if set), `LINT_CMD` (if set), every active layer in `STG_TEST_LAYERS` (including `L3` in non-mutated form even if `L3_ALLOW_MUTATION_AUDIT="false"`), and `REGRESSION_TEST_CMD`.
    - Report explicit PASS/FAIL per active layer, confirm zero temporary mutations remain, and list any mirage tests found.
    - NEVER modify test files to match broken code.
 
 ## Platform Capability Binding (Claude Code)
 
 - **`UI.AskInteractive`:** Prefer Claude Code's native `AskUserQuestion` tool to present `QUESTION [N]` items with `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... as selectable choices (plus free-text custom reply) and `SUGGESTION [S-K]` accept/reject prompts. If unavailable or if a batch exceeds widget limits, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
-- **`Runtime.SpawnSubagent`:** Use Claude Code's native `Agent` / `Task` subagent tool to spawn an isolated `test-author`, `implementer`, or `auditor` worker with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md` and relevant `.agents/stg/stack.env` commands — zero Phase 0 transcript. If subagent execution is disabled or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card.
+- **`Runtime.SpawnSubagent`:** Use Claude Code's native `Agent` / `Task` subagent tool to spawn an isolated `test-author`, `implementer`, or `auditor` worker with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections — zero Phase 0 transcript. Record the returned agent ID per task. If subagent execution is disabled or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card.
+- **`Runtime.ResumeSubagent`:** Use Claude Code's native `Agent` / `Task` resume parameter with the recorded per-task agent ID to route end-of-phase compile, lint, or test failures directly back to the exact worker that authored `T-[N]`. If resume is unavailable, spawn a single-task Fix subagent (or emit a targeted Fix Handoff Card) with ONLY `T-[N]`'s prompt, diff, and failure log.
 - **`Command.Register`:** Slash commands inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`) via `plugins/spec-test-gate/commands/<name>.md`.

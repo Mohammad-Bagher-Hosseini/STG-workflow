@@ -1,0 +1,23 @@
+# STG Project Testing Rules
+
+> Qualitative conventions injected into isolated `test-author`, `implementer`, and `auditor` workers for active layers.
+> Keep each section concise and concrete (paths, naming patterns, fixtures, Bruno/Playwright conventions, mocking policies).
+
+## L1 (Unit) Rules
+
+- Keep tests strictly in-memory with zero network, DB, or filesystem side effects.
+- Document naming conventions, helper patterns, and mock/fake libraries here.
+
+## L2 (Integration) Rules
+
+- Document how local/containerized dependencies (DB, cache, broker) are wired and reset between tests.
+- Document test file location and fixture conventions here.
+
+## L3 (System / Acceptance) Rules
+
+- Document public entrypoint conventions (e.g. Bruno collection layout, `--env` name, Playwright base URL, report flags).
+- Document state seeding/cleanup rules between journeys.
+
+## L3 External Dependency Map (Used when `L3_EXTERNAL_DEPS="mixed"`)
+
+- List each external service and whether it is `mocked` (local stub) or `live` (sandbox/staging endpoint from `L3_EXTERNAL_ENV_FILE`).
