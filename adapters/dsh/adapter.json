@@ -1,0 +1,7 @@
+{
+  "platform": "dsh",
+  "displayName": "DeepSeek Harness",
+  "inheritsFrom": "../../core/manifest.json",
+  "capabilitiesFile": "capabilities.md",
+  "runtimeEntry": "../../lib/index.js"
+}

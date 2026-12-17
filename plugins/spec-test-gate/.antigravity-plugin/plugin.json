@@ -1,0 +1,7 @@
+{
+  "name": "spec-test-gate",
+  "displayName": "Spec-Test-Gate",
+  "version": "2.0.0",
+  "description": "User-owned spec, dynamic mode-driven test-first gates, isolated subagent orchestration, and mutation audit.",
+  "author": "STG-workflow"
+}

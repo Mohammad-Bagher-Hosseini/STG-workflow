@@ -1,0 +1,10 @@
+{
+  "platform": "antigravity",
+  "displayName": "Google Antigravity",
+  "inheritsFrom": "../../core/manifest.json",
+  "capabilitiesFile": "capabilities.md",
+  "outputDir": "../../plugins/spec-test-gate",
+  "manifestOut": ".antigravity-plugin/plugin.json",
+  "skillsDir": "skills",
+  "agentDir": "agents"
+}
