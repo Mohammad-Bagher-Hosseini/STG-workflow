@@ -1,7 +1,7 @@
 {
   "name": "dsh-spec-test-gate",
   "version": "2.2.0",
-  "description": "Spec-Test-Gate (STG) v2.2: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with Quickstart override-only config, natural-language /stg-config, split L1/L2/L3 test layers, isolated subagents, and idempotent GitHub-first CLI.",
+  "description": "Spec-Test-Gate (STG) v2.2: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with Quickstart override-only config, natural-language /stg-config, read-only /stg-info, split L1/L2/L3 test layers, isolated subagents, and idempotent GitHub-first CLI.",
   "type": "module",
   "main": "lib/index.js",
   "bin": {

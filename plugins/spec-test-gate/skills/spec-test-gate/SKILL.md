@@ -1,6 +1,6 @@
 ---
 name: spec-test-gate
-description: User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with natural-language /stg-config, isolated subagent orchestration, and mutation audit.
+description: User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with /stg-config and /stg-info, isolated subagent orchestration, and mutation audit.
 ---
 
 <!-- GENERATED FROM core/ + adapters/ BY scripts/sync-adapters.mjs — DO NOT EDIT DIRECTLY -->
@@ -84,7 +84,7 @@ Core phases and agents refer only to these abstract capabilities. Each platform 
 - **`Runtime.ResumeSubagent`**: Resume a previously spawned worker subagent by its recorded `subagent_id` (passing ONLY the targeted build/test failure report for that task) when end-of-phase verification detects a failure owned by that task. Fallback (when host lacks resume or in fresh-session mode): spawn a focused single-task Fix subagent (or emit a targeted Fix Handoff Card) containing ONLY that task's original prompt, its touched-file diff, and the exact failure excerpt.
 - **`Command.Register`**: Expose the canonical slash commands declared in `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
 
-## 4. Built-in Mode Presets
+## 4. Built-in Mode Presets, Reserved Names & Preset Drift Policy
 
 Modes control task granularity, active layers, verification timing, and test multiplication instead of forcing `L1+L2+L3 x Q1..Q4` on every feature. Under Override-Only inheritance, setting `STG_MODE` in `.agents/stg/stack.env` automatically supplies these defaults without duplicating them into the file:
 
@@ -94,7 +94,10 @@ Modes control task granularity, active layers, verification timing, and test mul
 | `standard` | `L1,L2` | `Q1,Q4` | `balanced` | `end-of-phase` | `false` |
 | `full` | `L1,L2,L3` | `Q1,Q2,Q3,Q4` | `atomic` | `end-of-phase` | `true` |
 
-Custom named modes live in `.agents/stg/modes/<name>.env` and may also override `STG_REVIEW_MODE`, `L3_EXTERNAL_DEPS`, and `L3_ALLOW_MUTATION_AUDIT` when activated via `/stg-mode`.
+- **Reserved Mode Names:** `lite`, `standard`, `full`, and `custom` are reserved. `custom` represents unnamed `stack.env`-only overrides and MUST NEVER be saved as `.agents/stg/modes/custom.env`.
+- **Custom Named Profiles:** User-defined profiles live in `.agents/stg/modes/<name>.env` (kebab-case, excluding reserved names) and may also override `STG_REVIEW_MODE`, `L3_EXTERNAL_DEPS`, and `L3_ALLOW_MUTATION_AUDIT` when activated via `/stg-mode`.
+- **Preset Drift Detection (No Silent Overwrites):** Whenever `STG_MODE` in `.agents/stg/stack.env` matches a built-in preset (`lite`, `standard`, or `full`), `/stg-init --check` and `/stg-init --migrate` compare any **explicitly set** mode keys in `stack.env` against the active plugin's preset table (omitted keys inherit automatically with zero drift). If a plugin update changed that preset's defaults (or the user edited keys manually), STG flags the drift and asks via `UI.AskInteractive` whether to inherit/sync to the updated preset or keep existing values as `custom` / a named profile.
+- **SemVer Release Discipline:** Any change in `core/` (including preset values, defaults, or rules) MUST bump `version` in `core/manifest.json` and `package.json` and run `npm run sync` so host plugin caches detect and deliver the update cleanly.
 
 ## Platform Capability Binding (Claude Code)
 

@@ -125,8 +125,8 @@ function formatEnvLine(key, value) {
   return `${key}="${escaped}"`;
 }
 
-// Resolves effective global settings by layering manifest defaults, active preset, and explicit overrides.
-function resolveEffectiveStack(stackMap, manifest) {
+// Resolves effective global settings by layering manifest defaults, active preset or custom profile, and explicit overrides.
+function resolveEffectiveStack(stackMap, manifest, projectDir) {
   const effective = new Map();
   const globalDefaults = (manifest.defaults && manifest.defaults.global) || {};
   for (const [key, val] of Object.entries(globalDefaults)) {
@@ -141,6 +141,16 @@ function resolveEffectiveStack(stackMap, manifest) {
     for (const key of PRESET_CHECK_KEYS) {
       if (preset[key] !== undefined) {
         effective.set(key, String(preset[key]));
+      }
+    }
+  } else if (projectDir && modeName && modeName !== "custom") {
+    const customProfilePath = resolve(projectDir, manifest.modesDir, `${modeName}.env`);
+    if (existsSync(customProfilePath)) {
+      const profileMap = parseEnvMap(readNormalized(customProfilePath));
+      for (const [key, val] of profileMap.entries()) {
+        if (val !== "") {
+          effective.set(key, val);
+        }
       }
     }
   }
@@ -350,8 +360,11 @@ function syncProjectState(projectDir, options) {
     ? parseEnvMap(readNormalized(stackPath))
     : new Map();
 
+  // Compute the post-sync stack map so --force derives active layers from the newly written config.
+  let targetStackMap = existingStackMap;
   if (!stackExisted || force) {
     const initialStack = buildMinimalStackEnv();
+    targetStackMap = parseEnvMap(initialStack);
     if (!checkOnly) {
       writeAtomic(stackPath, initialStack);
     }
@@ -363,7 +376,7 @@ function syncProjectState(projectDir, options) {
     results.push({ path: manifest.stackEnvPath, status: "unchanged" });
   }
 
-  const effectiveStack = resolveEffectiveStack(existingStackMap, manifest);
+  const effectiveStack = resolveEffectiveStack(targetStackMap, manifest, projectDir);
   const activeLayers = (effectiveStack.get("STG_TEST_LAYERS") || "L1,L2")
     .split(",")
     .map((s) => s.trim().toLowerCase())
@@ -691,7 +704,7 @@ function runDoctor(projectDir) {
   }
 
   const stackMap = parseEnvMap(readNormalized(stackPath));
-  const effectiveStack = resolveEffectiveStack(stackMap, manifest);
+  const effectiveStack = resolveEffectiveStack(stackMap, manifest, projectDir);
   const activeLayers = (effectiveStack.get("STG_TEST_LAYERS") || "")
     .split(",")
     .map((s) => s.trim().toUpperCase())
@@ -760,7 +773,7 @@ function runDoctor(projectDir) {
   );
 
   console.log("");
-  console.log("Tip: Run '/stg-config' inside your harness to change any behavior in plain language.");
+  console.log("Tip: Run '/stg-config' to change behavior in plain language, or '/stg-info' to ask workflow questions.");
 
   return hasErrors ? 1 : 0;
 }
