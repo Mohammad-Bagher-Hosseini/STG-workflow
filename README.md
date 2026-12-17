@@ -1,24 +1,25 @@
-# Spec-Test-Gate (STG) v2.1.1
+# Spec-Test-Gate (STG) v2.2
 
-Core-driven, test-first, mode-configurable, subagent-isolated workflow for AI-assisted software engineering — with a **single source of truth (`core/`)** inherited by **Claude Code / Claude Desktop**, **DeepSeek Harness (`dsh`)**, and **Google Antigravity (`agy`)**.
+Core-driven, test-first, subagent-isolated workflow for AI-assisted software engineering — with a **single source of truth (`core/`)** inherited by **Claude Code / Claude Desktop**, **DeepSeek Harness (`dsh`)**, and **Google Antigravity (`agy`)**.
 
-STG enforces a clean division of labor: **the human owns the design; the AI interrogates, stages failing tests in isolated contexts, implements strictly from the approved spec, and audits invariants.**
+> **Why `STG` and not `STIG`?**
+> Implementation (`I`) is intentionally omitted from the name. In the age of AI coding agents, generating implementation code has become the cheapest, most effortless step — almost a commodity. What actually protects your codebase from silent bugs and cognitive debt is **Spec** (human-owned design), **Test** (failing behavioral contracts first), and **Gate** (isolated execution, human review, and adversarial mutation audit).
 
-## What's New in v2.1
+---
 
-1. **Harness-First, Zero-Terminal Experience:**
-   - Install and update STG straight from each harness's Plugins UI or slash commands — no terminal commands required for routine setup, health checks, or upgrades.
-   - `/stg-init` supports `--check` (read-only health check, **preset drift detection**, and dry-run migration preview), `--migrate` (non-destructive key-preserving `.env` migration + interactive preset drift resolution + legacy v2.0 key carryover), automatic `.agents/stg/.stg-manifest.json` tracking, and idempotent `.gitignore` management directly via the harness's native tools.
-2. **Stack-Neutral Test Layer Philosophy (`L1 Unit`, `L2 Integration`, `L3 System ↔ Acceptance`):**
-   - Decoupled test level from protocol/tooling so pure backend APIs (e.g., Bruno on L3 Docker containers), CLIs, workers, and full-stack apps fit naturally.
-   - Split per-layer settings into `.agents/stg/layers/{l1,l2,l3}.env` plus qualitative rules in `.agents/stg/test-rules.md`.
-   - Configurable L3 external dependency policy (`L3_EXTERNAL_DEPS`: `mocked` = System, `live` = Acceptance, `mixed` = hybrid with service map) and user-controlled `L3_ALLOW_MUTATION_AUDIT` (interactively suggested as `false` for live/mixed without hard-locking `true`).
-3. **Orthogonal Review Mode & Verification Timing (`STG_REVIEW_MODE` vs `STG_VERIFY_TIMING`):**
-   - `STG_VERIFY_TIMING` (`end-of-phase` default | `per-task`) is independent of `STG_REVIEW_MODE` (`gated` | `no-review`) and can be overridden per layer (`L1_VERIFY_TIMING`, `L2_VERIFY_TIMING`, `L3_VERIFY_TIMING`).
-   - In `end-of-phase` timing (even in `gated` mode), no intermediate builds or tests run between tasks: tasks become `Staged` (Phase 2) or `Implemented` (Phase 3), then verify together once at phase end before transitioning to `Red` or `Green`.
-4. **Flexible Report Modes (`L*_REPORT_MODE`) & Targeted Failure Routing (`Runtime.ResumeSubagent`):**
-   - Per-layer report collection supports `terminal-auto` (agent executes & reads stdout), `terminal-manual` (agent prints commands and HALTs for user to run and paste output), and `file` (agent reads report from `L*_REPORT_DIR`).
-   - When end-of-phase build/test verification fails, the `orchestrator` maps errors to the responsible task `T-[N]` and resumes that exact subagent via `Runtime.ResumeSubagent` (with focused single-task Fix fallback and 2-strike Circuit Breaker).
+## How STG Works (3-Minute Quickstart)
+
+Every feature moves through five clear steps inside your AI harness — zero terminal setup required:
+
+1. **Init (`/stg-init`)** — Auto-detects your project's test/build commands and lets you pick a rigor level (`lite`, `standard`, or `full`) in 2 quick steps. Writes minimal **override-only** config files under `.agents/stg/`.
+2. **Spec (`/stg`)** — You describe the feature; the AI challenges ambiguities with numbered questions (`QUESTION [1]` / `SUGGESTION [1.1]`) and breaks the approved spec into independent tasks.
+3. **Test (`/stg-test`)** — Isolated worker subagents write failing behavioral tests (**Red**) and empty stubs — zero production logic yet.
+4. **Implement (`/stg-implement`)** — Refuses to run until active test layers are verified Red. Isolated workers write minimal production code to turn tests **Green** while test files remain frozen.
+5. **Gate (`/stg-audit` + Human Review)** — Injects controlled temporary bugs to verify your tests actually catch failures (flagging weak *mirage tests*), restores clean code, and leaves uncommitted diffs ready for your review.
+
+> **Have a question or want to tweak behavior without touching `.env` files?**
+> - Run **`/stg-info`** anytime to ask questions about STG concepts, rules, or your current project status (100% read-only, in your conversation language) — e.g. `/stg-info What is the difference between L2 and L3?` or `/stg-info Where am I right now and what should I run next?`
+> - Run **`/stg-config`** and describe any behavior change in plain language (in English, Persian, or whatever language you chat in) — e.g. `/stg-config My L2 Docker tests are slow — only run them at the end of the phase` or `/stg-config Don't pause after every task; run continuously`. STG previews the exact minimal override and asks for confirmation before touching any file.
 
 ---
 
@@ -40,11 +41,11 @@ To update later inside Claude:
 /plugin update spec-test-gate@spec-test-gate-marketplace
 ```
 
-Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`) to inspect schema/preset drift or migrate `.agents/stg/` without leaving the harness.
+Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`) to inspect health, view a plain-language summary of your setup, or upgrade `.agents/stg/` without leaving the harness.
 
 ### DeepSeek Harness (`dsh`)
 
-Add `github:Mohammad-Bagher-Hosseini/STG-workflow` from the **Plugins** page (or via `dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow`), restart the harness, and use `/stg-init`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean` directly. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
+Add `github:Mohammad-Bagher-Hosseini/STG-workflow` from the **Plugins** page (or via `dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow`), restart the harness, and use `/stg-init`, `/stg-config`, `/stg-info`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean` directly. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
 
 ### Google Antigravity (`agy`)
 
@@ -58,56 +59,41 @@ All platforms inherit their canonical command names, descriptions, and argument 
 
 | Command | Phase | What happens |
 | :--- | :--- | :--- |
-| `/stg-init [--check \| --migrate \| --force]` | Setup & Health | Interactively configures `.agents/stg/stack.env`, active `.agents/stg/layers/{l1,l2,l3}.env`, `.agents/stg/test-rules.md`, `.stg-manifest.json`, and managed `.gitignore` block; `--check` runs read-only diagnostics + preset drift detection; `--migrate` upgrades schema non-destructively and resolves preset drift interactively. |
-| `/stg-mode [list \| <name> \| create <name>]` | Config | Switches built-in presets (`lite`, `standard`, `full`) or creates/activates custom profiles in `.agents/stg/modes/<name>.env` (`lite`, `standard`, `full`, and `custom` are reserved names). |
-| `/stg [context]` | Phase 0 + 1 | User writes spec; AI interrogates (`QUESTION [N]` / `SUGGESTION [N.M]` / `SUGGESTION [S-K]`); user decomposes tasks; writes `.agents/stg/<slug>/task_queue.md` with per-task Summaries & isolated prompts. |
-| `/stg-test [T-01] [--epic slug] [--no-review]` | Phase 2 | Orchestrator spawns isolated `test-author` subagent(s) to stage failing behavioral Red tests across active layers with orthogonal review & verify timing. |
-| `/stg-implement [--epic slug] [--no-review]` | Phase 3 | Enforces Active-Layers-Red gate, spawns isolated `implementer` subagent(s), runs end-of-phase or per-task verification, and routes failures via `Runtime.ResumeSubagent`. |
-| `/stg-audit [--epic slug]` | Phase 4 | Runs mutation audit across eligible active layers (respecting `L3_ALLOW_MUTATION_AUDIT`), flags mirage tests, reverts mutations, and confirms All-Green. |
+| `/stg-init [--advanced \| --check \| --migrate \| --force]` | Setup & Health | **Default:** 2-step Quickstart (auto-detects commands + writes minimal override-only config). `--advanced` exposes every layer/policy option; `--check` prints health diagnostics + plain-language summary; `--migrate` upgrades non-destructively. |
+| `/stg-config [plain-language request]` | Natural Config | Translates any plain-language preference into minimal `.env` overrides with a clear before/after preview and confirmation gate. |
+| `/stg-info [question]` | Q&A & Status | Read-only interactive guide: answers questions about STG philosophy, rules, layers, and settings, or inspects `.agents/stg/` to explain current epic status and next steps. |
+| `/stg-mode [list \| <name> \| create <name>]` | Rigor Modes | Switches built-in presets (`lite`, `standard`, `full`) or creates/activates custom profiles in `.agents/stg/modes/<name>.env`. |
+| `/stg [context]` | Phase 0 + 1 | User writes spec; AI interrogates (`QUESTION [N]` / `SUGGESTION [N.M]` / `SUGGESTION [S-K]`); user decomposes tasks into `.agents/stg/<slug>/task_queue.md`. |
+| `/stg-test [T-01] [--epic slug] [--no-review]` | Phase 2 | Orchestrator spawns isolated `test-author` subagent(s) to stage failing behavioral Red tests across active layers. |
+| `/stg-implement [--epic slug] [--no-review]` | Phase 3 | Enforces Active-Layers-Red gate, spawns isolated `implementer` subagent(s), runs verification, and routes failures via `Runtime.ResumeSubagent`. |
+| `/stg-audit [--epic slug]` | Phase 4 | Runs mutation audit across eligible active layers, flags mirage tests, reverts mutations, and confirms final All-Green. |
 | `/stg-clean [--epic slug \| --mode name \| --reports \| --all]` | Cleanup | Previews and removes scoped state inside `.agents/stg/` after explicit confirmation. |
 
 ---
 
-## Test Layers & Modes
+## Choosing a Rigor Mode
 
-| Layer | Level | Scope & Runtime |
+Pick the level that matches the risk of your feature (and switch anytime with `/stg-mode` or fine-tune with `/stg-config`):
+
+| Mode | Best for | What runs |
 | :--- | :--- | :--- |
-| **L1** | **Unit** | Pure in-memory domain/service logic (`local` or `docker`). |
-| **L2** | **Integration** | Module/adapter wiring with real project-owned dependencies (`in-process`, `local`, `docker`, or `hybrid`). |
-| **L3** | **System ↔ Acceptance** | Black-box journeys via public entrypoints (`mocked` = System, `live` = Acceptance, `mixed` = hybrid). |
+| **`lite`** | Small features, prototypes, quick tries | **L1 Unit** tests on main happy paths, grouped into fewer tasks, optional audit. |
+| **`standard`** *(Recommended)* | Everyday feature & API development | **L1 Unit + L2 Integration** tests on happy and failure paths, balanced tasks. |
+| **`full`** | Critical modules & production releases | **L1 Unit + L2 Integration + L3 System** tests across all 4 quadrants, atomic tasks, mandatory mutation audit. |
 
-| Preset | `STG_TEST_LAYERS` | `STG_QUADRANTS` | `STG_TASK_GRANULARITY` | `STG_VERIFY_TIMING` | `STG_AUDIT_REQUIRED` |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `lite` | `L1` | `Q1` | `coarse` | `end-of-phase` | `false` |
-| `standard` | `L1,L2` | `Q1,Q4` | `balanced` | `end-of-phase` | `false` |
-| `full` | `L1,L2,L3` | `Q1,Q2,Q3,Q4` | `atomic` | `end-of-phase` | `true` |
+Need full control over **override-only `.env` inheritance**, **L1/L2/L3 layer boundaries**, **quadrants (`Q1–Q4`)**, **orthogonal review vs. verify timing**, **report modes (`terminal-auto`, `terminal-manual`, `file`)**, or **L3 external dependency policies**?
 
-`lite`, `standard`, `full`, and `custom` are reserved mode names (`custom` is reserved for unnamed `stack.env`-only settings and must not be saved as `.agents/stg/modes/custom.env`).
+Ask `/stg-info <your question>` inside your harness or see the complete reference in **[`docs/configuration.md`](docs/configuration.md)**.
 
 ---
 
-## Project State Layout (Target Repository)
+## What's New in v2.2
 
-STG only writes inside `.agents/stg/` in your target project (plus an idempotent `.agents/stg/reports/` block in `.gitignore`), never modifying `AGENTS.md`:
-
-```text
-your-project/
-  .agents/
-    stg/
-      .stg-manifest.json         # Installed version, schema_version, user-owned file list
-      stack.env                  # Global mode, review mode, verify timing & shared commands
-      layers/
-        l1.env                   # L1 Unit runtime, tool, dir, command, report mode, timing
-        l2.env                   # L2 Integration runtime, env lifecycle, command, report mode, timing
-        l3.env                   # L3 System/Acceptance + external deps policy & mutation flag
-      test-rules.md              # Qualitative testing rules per layer (+ mixed external dep map)
-      modes/
-        hotfix.env               # Optional custom user-defined mode profiles
-      reports/                   # File-based test reports (gitignored via managed block)
-        l1/ l2/ l3/
-      login-api/
-        task_queue.md            # Final spec, mode snapshot, task table, per-task summaries & prompts
-```
+1. **2-Step Quickstart `/stg-init` (with `--advanced` Opt-In):** Auto-discovers project commands and gets you running in 2 prompts instead of walking through 30+ settings up front.
+2. **Override-Only `.env` Inheritance:** Omitted keys in `.agents/stg/stack.env` and `.agents/stg/layers/l*.env` inherit cleanly from your active preset and `core/manifest.json` — keeping project config files tiny and eliminating unnecessary preset drift.
+3. **Plain-Language `/stg-config`:** Describe any workflow tweak in your own words and language; STG maps it to exact override keys, previews the diff, and asks before saving.
+4. **Read-Only `/stg-info` Skill & Command:** Ask any question about STG rules, test layers, gates, or your current project's workflow progress directly inside your harness without touching files.
+5. **Language-Adaptive & Jargon-Free UX:** Interactive menus, preset explanations, `--check` summaries, and `/stg-info` answers automatically match the user's active conversation language and explain concrete behavior instead of raw internal codes.
 
 ---
 
@@ -128,9 +114,9 @@ npx github:Mohammad-Bagher-Hosseini/STG-workflow doctor
 
 ```text
 core/                            # Single Source of Truth
-  manifest.json                  # Canonical metadata, layers, presets, command names & hints
-  rules/workflow.md              # Universal rules, gates, capabilities
-  phases/*.md                    # Phase specifications (init, mode, spec, test, implement, audit, clean)
+  manifest.json                  # Canonical metadata, defaults, layers, presets, commands
+  rules/workflow.md              # Universal rules, language-adaptive UX, gates, capabilities
+  phases/*.md                    # Phase specs (init, config, info, mode, spec, test, implement, audit, clean)
   agents/*.md                    # Personas (orchestrator, spec-reviewer, test-author, implementer, auditor)
   templates/                     # stack.env, layers/{l1,l2,l3}.env, test-rules.md, task_queue.md
 
@@ -139,15 +125,20 @@ adapters/                        # Platform capability bindings (UI.AskInteracti
   dsh/
   antigravity/
 
+docs/configuration.md            # Full configuration, layer, mode & advanced tuning reference
 lib/index.js                     # DeepSeek Harness runtime loader (reads core/ directly)
 bin/stg.mjs                      # Optional zero-dep GitHub-first CLI for automation/headless workflows
 scripts/sync-adapters.mjs        # Syncs static Claude & Antigravity files from core/ + adapters/
 plugins/spec-test-gate/          # Synced Claude Code & Google Antigravity plugin bundle
 ```
 
-**SemVer Release Discipline:** Any change in `core/` (including preset values or rules) MUST bump `version` in `core/manifest.json` and `package.json`, then regenerate and verify static adapters so host plugin caches deliver the update cleanly:
+**SemVer Release Discipline:** Any change in `core/` (including preset values, defaults, or rules) MUST bump `version` in `core/manifest.json` and `package.json`, then regenerate and verify static adapters so host plugin caches deliver the update cleanly:
 
 ```bash
 npm run sync
 npm run sync:check
 ```
+
+## License
+
+MIT

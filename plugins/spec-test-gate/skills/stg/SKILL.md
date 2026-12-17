@@ -20,7 +20,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
 
 ## Precondition
 
-- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md` to load the active mode (`STG_MODE`, `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, `STG_REVIEW_MODE`) and each active layer's scope/philosophy.
+- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md`, resolving any omitted override-only keys from the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) and `core/manifest.json` `defaults` to obtain effective `STG_MODE`, `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, `STG_REVIEW_MODE`, and each active layer's scope/philosophy.
 - If `.agents/stg/stack.env` does not exist, **HALT** and instruct the user to run `/stg-init` first.
 
 ## Phase 0 — User-Authored Spec + Interrogation
@@ -37,7 +37,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
      - Suggestions linked to Question `N`: `SUGGESTION [N.1]:`, `SUGGESTION [N.2]:`, ... (MUST always share the parent question's number `N`).
      - Standalone suggestions (not tied to a question): `SUGGESTION [S-1]:`, `SUGGESTION [S-2]:`, ...
    - **Interactive Delivery (`UI.AskInteractive`):**
-     - When the host platform provides `UI.AskInteractive`, present each `QUESTION [N]` as an interactive prompt where its linked `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... appear as labeled selectable options alongside a free-text custom answer option, and present standalone `SUGGESTION [S-K]` items with accept/reject choices.
+     - When the host platform provides `UI.AskInteractive`, present each `QUESTION [N]` (in the user's conversation language) as an interactive prompt where its linked `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... appear as labeled selectable options alongside a free-text custom answer option, and present standalone `SUGGESTION [S-K]` items with accept/reject choices.
      - Fallback (when no interactive UI tool exists): output the exact structured text block:
        ```text
        QUESTION [1]: What status code should unknown phone return?
@@ -57,7 +57,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
 ## Phase 1 — Task Decomposition & Isolated Prompt Generation
 
 1. **Mode-Aware Decomposition:**
-   - Respect `STG_TASK_GRANULARITY`, `STG_QUADRANTS`, and `STG_TEST_LAYERS` from `.agents/stg/stack.env`:
+   - Respect effective `STG_TASK_GRANULARITY`, `STG_QUADRANTS`, and `STG_TEST_LAYERS` (from `.agents/stg/stack.env` merged with preset/manifest defaults):
      - `coarse`: group by primary endpoint/feature behavior (minimal task count).
      - `balanced`: separate main happy paths from failure/edge groups.
      - `atomic`: one indivisible behavior per boundary and active quadrant.
@@ -70,7 +70,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
      - **Section 2:** Task Queue Table with ONLY the active test-layer columns from `STG_TEST_LAYERS` (`L1 Unit`, `L2 Integration`, `L3 System`) plus `Impl Status`.
      - **Section 3 (Per-Task Summaries & Isolated Prompts):** For EVERY task `T-01`, `T-02`, ..., write a dedicated block containing:
        1. **`Summary`:** 1–3 concise sentences stating the exact behavior, boundary, and expected outcome of this task.
-       2. **`Test Author Prompt`:** A completely self-contained, bias-free worker prompt containing ONLY the spec excerpt relevant to `T-[N]`, exact interfaces/contracts, target quadrant, active test layers with their `L*_SCOPE`/`L*_TOOL`/`L*_DIR` and matching `test-rules.md` rules, empty-stub rule, and verification timing note — so an isolated `test-author` subagent (or fresh chat) needs zero Phase 0 history.
+       2. **`Test Author Prompt`:** A completely self-contained, bias-free worker prompt containing ONLY the spec excerpt relevant to `T-[N]`, exact interfaces/contracts, target quadrant, active test layers with their effective `L*_SCOPE`/`L*_TOOL`/`L*_DIR` and matching `test-rules.md` rules, empty-stub rule, and verification timing note — so an isolated `test-author` subagent (or fresh chat) needs zero Phase 0 history.
        3. **`Implementer Prompt`:** A completely self-contained, bias-free worker prompt containing ONLY the spec excerpt relevant to `T-[N]`, expected production files/boundaries, frozen-test rule, and validation rules — so an isolated `implementer` subagent (or fresh chat) needs zero Phase 0 or Phase 2 discussion history.
 4. **HALT for Queue Confirmation:**
    - Show the created file path and task table, then **HALT** and tell the user the next step:
@@ -79,7 +79,7 @@ Follow the `spec-reviewer` agent contract. The user owns the design; the AI inte
 
 ## Platform Capability Binding (Google Antigravity)
 
-- **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
-- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
+- **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
+- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
 - **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
-- **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
+- **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).

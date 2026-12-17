@@ -1,0 +1,79 @@
+---
+name: stg-config
+description: Change any STG behavior in plain language without memorizing or manually editing .env keys.
+argument-hint: "[describe what to change in plain language]"
+---
+
+<!-- GENERATED FROM core/ + adapters/ BY scripts/sync-adapters.mjs — DO NOT EDIT DIRECTLY -->
+
+Follow the core `spec-test-gate` workflow rules and the phase instructions below.
+
+# Phase: Natural-Language Config (`/stg-config`)
+
+Adjust any STG workflow behavior in plain language — in whatever language the user speaks — without having to remember `.env` variable names or file paths. Under STG's Override-Only model, `/stg-config` translates user intent into minimal, transparent key overrides inside `.agents/stg/stack.env` or `.agents/stg/layers/l*.env`.
+
+## Syntax
+
+```text
+/stg-config [describe what you want to change in plain language]
+```
+
+## Scope Guard & Language Contract
+
+- Run ONLY inside a target project repository, never inside `STG-workflow`.
+- Write ONLY under `.agents/stg/stack.env` and `.agents/stg/layers/{l1,l2,l3}.env` (and `.agents/stg/test-rules.md` only if the user explicitly asks to update qualitative testing rules or a mixed L3 external service map).
+- **Language-Adaptive UX:** Conduct the entire interaction, behavioral explanation, preview, and confirmation in the **user's active conversation language**; keep `.env` key names and file paths in English.
+- Never silently write changes without showing a clear preview and obtaining user confirmation.
+
+## Steps
+
+1. **Precondition & Effective State Resolution:**
+   - Verify `.agents/stg/stack.env` exists. If not, **HALT** and tell the user to run `/stg-init` first.
+   - Read `.agents/stg/stack.env` and existing `.agents/stg/layers/l*.env` files, then merge them over `core/manifest.json` `defaults` and the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) to understand the exact current effective behavior.
+2. **Collect Intent (when invoked with no arguments):**
+   - If the user passed a plain-language request after `/stg-config`, go straight to Step 3.
+   - If invoked with no arguments:
+     - Show a brief 2–3 line plain-language summary of how STG is currently configured to behave.
+     - Ask via `UI.AskInteractive` what the user wants to adjust, offering common plain-language choices (e.g., change review pauses between tasks, change when tests run, add/remove a test layer, adjust mutation audit, or type any custom request in plain language).
+3. **Translate Intent to Minimal Overrides:**
+   Map the user's request to the exact minimal `.env` key(s):
+
+   - **Global workflow behavior (`.agents/stg/stack.env`):**
+     - Review pauses between tasks -> `STG_REVIEW_MODE` (`gated` | `no-review`)
+     - Global test/build verification timing -> `STG_VERIFY_TIMING` (`end-of-phase` | `per-task`)
+     - Rigor preset switch -> `STG_MODE` (`lite` | `standard` | `full` | `<custom-profile>`)
+     - Active test layers -> `STG_TEST_LAYERS` (subset of `L1,L2,L3`)
+     - Test scenario breadth -> `STG_QUADRANTS` (subset of `Q1,Q2,Q3,Q4`)
+     - Task sizing -> `STG_TASK_GRANULARITY` (`coarse` | `balanced` | `atomic`)
+     - Mandatory Phase 4 mutation audit -> `STG_AUDIT_REQUIRED` (`true` | `false`)
+     - Subagent isolation strategy -> `STG_SUBAGENT_MODE` (`auto` | `force-subagent` | `fresh-session`)
+     - Shared commands -> `BUILD_CHECK_CMD`, `LINT_CMD`, `FORMAT_CMD`, `REGRESSION_TEST_CMD`, `MUTATION_CMD`
+   - **Per-layer behavior (`.agents/stg/layers/l{1,2,3}.env`):**
+     - Layer scope, runtime, container prefix, tool, test dir, command, target command -> `L<N>_SCOPE`, `L<N>_RUNTIME`, `L<N>_EXEC_PREFIX`, `L<N>_TOOL`, `L<N>_DIR`, `L<N>_CMD`, `L<N>_TARGET_CMD`
+     - Per-layer verification timing override -> `L<N>_VERIFY_TIMING` (`inherit` | `end-of-phase` | `per-task`)
+     - Report collection (agent runs automatically, user runs manually and pastes output, or read report file) -> `L<N>_REPORT_MODE` (`terminal-auto` | `terminal-manual` | `file`) and `L<N>_REPORT_DIR`
+     - Environment setup/teardown (L2/L3) -> `L<N>_ENV_UP_CMD`, `L<N>_HEALTHCHECK_CMD`, `L<N>_PREPARE_CMD`, `L<N>_ENV_DOWN_CMD`, `L<N>_ENV_LIFECYCLE` (`per-run` | `per-task` | `manual`)
+     - L3 external dependencies & audit safety -> `L3_EXTERNAL_DEPS` (`mocked` | `live` | `mixed`), `L3_EXTERNAL_ENV_FILE`, `L3_ALLOW_MUTATION_AUDIT` (`true` | `false`). (If switching `L3_EXTERNAL_DEPS` to `live` or `mixed`, interactively suggest `L3_ALLOW_MUTATION_AUDIT="false"` as a safety hint without locking out `true`.)
+
+   **Smart Rules During Translation:**
+   - **Ambiguity Guard:** If a request could reasonably map to more than one setting (e.g., "run tests faster" could mean `STG_VERIFY_TIMING="end-of-phase"` or switching to `lite`), ask one concise plain-language clarifying question via `UI.AskInteractive` before proposing edits.
+   - **Clean Reset-to-Default:** If the user asks to revert a setting back to default (or sets a value identical to the inherited preset/manifest default), propose **removing** that redundant override line from the `.env` file so the file stays minimal and inherits cleanly.
+   - **Preset Override Awareness:** If the requested change modifies a preset-controlled key (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`) while `STG_MODE` is a built-in preset, transparently note that this overrides the preset default and optionally offer to either keep it as a local override, set `STG_MODE="custom"`, or save it as a reusable named profile via `/stg-mode create <name>`.
+   - **Newly Enabled Layer Check:** If the request activates a test layer (e.g., adding `L2` or `L3`) whose `.agents/stg/layers/l<N>.env` does not exist or lacks `L<N>_CMD`, inspect the project for a suggested command and collect the required `L<N>_CMD` before writing.
+
+4. **Transparent Preview & Confirmation Gate (`UI.AskInteractive`):**
+   - Present a crisp preview in the user's conversation language showing:
+     1. Exact target file(s) (`.agents/stg/stack.env` and/or `.agents/stg/layers/l<N>.env`).
+     2. Exact key change(s): `KEY: <effective before> -> <new value>` (or `remove override -> inherit <default>`).
+     3. One plain-language sentence explaining how STG will behave after the change.
+   - Ask for confirmation via `UI.AskInteractive` (Apply / Adjust / Cancel) and **HALT** until confirmed.
+5. **Apply & Confirm:**
+   - Edit ONLY the targeted key(s) in the target `.env` file(s), preserving the Override-Only header comments and all unrelated user keys.
+   - Confirm what was updated, remind the user that existing `.agents/stg/<slug>/task_queue.md` epics keep their snapshotted mode unless updated, and reference `docs/configuration.md` if they ever want the full option catalog.
+
+## Platform Capability Binding (Google Antigravity)
+
+- **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
+- **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
+- **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
+- **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).

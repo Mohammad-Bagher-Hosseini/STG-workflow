@@ -15,6 +15,10 @@ const MARKETPLACE_NAME = "spec-test-gate-marketplace";
 const CLAUDE_PLUGIN_KEY = `spec-test-gate@${MARKETPLACE_NAME}`;
 const GITIGNORE_START = "# >>> STG-WORKFLOW MANAGED START";
 const GITIGNORE_END = "# <<< STG-WORKFLOW MANAGED END";
+const OVERRIDE_HEADER = [
+  "# Override-only STG config (unspecified keys inherit defaults from active preset and core/manifest.json).",
+  "# Tip: Run /stg-config and describe any behavior change in plain language instead of editing keys manually."
+].join("\n");
 const PRESET_CHECK_KEYS = [
   "STG_TEST_LAYERS",
   "STG_QUADRANTS",
@@ -115,42 +119,67 @@ function parseEnvMap(text) {
   return map;
 }
 
-// Extracts ordered template entries (key, default line, preceding comments).
-function parseTemplateEntries(templateText) {
-  const lines = String(templateText).replace(/\r\n/g, "\n").split("\n");
-  const entries = [];
-  let pendingComments = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      pendingComments = [];
-      continue;
-    }
-    if (trimmed.startsWith("#")) {
-      pendingComments.push(line);
-      continue;
-    }
-    const eqIdx = trimmed.indexOf("=");
-    if (eqIdx > 0) {
-      const key = trimmed.slice(0, eqIdx).trim();
-      entries.push({
-        key,
-        rawLine: line,
-        comments: pendingComments.slice()
-      });
-    }
-    pendingComments = [];
-  }
-  return entries;
-}
-
 // Formats a safe double-quoted env assignment line.
 function formatEnvLine(key, value) {
   const escaped = String(value).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
   return `${key}="${escaped}"`;
 }
 
-// Detects drift between stack.env and the active built-in preset in core/manifest.json.
+// Resolves effective global settings by layering manifest defaults, active preset or custom profile, and explicit overrides.
+function resolveEffectiveStack(stackMap, manifest, projectDir) {
+  const effective = new Map();
+  const globalDefaults = (manifest.defaults && manifest.defaults.global) || {};
+  for (const [key, val] of Object.entries(globalDefaults)) {
+    effective.set(key, String(val));
+  }
+
+  const modeName = (stackMap.get("STG_MODE") || effective.get("STG_MODE") || "standard").trim();
+  effective.set("STG_MODE", modeName);
+
+  const preset = manifest.presets && manifest.presets[modeName];
+  if (preset) {
+    for (const key of PRESET_CHECK_KEYS) {
+      if (preset[key] !== undefined) {
+        effective.set(key, String(preset[key]));
+      }
+    }
+  } else if (projectDir && modeName && modeName !== "custom") {
+    const customProfilePath = resolve(projectDir, manifest.modesDir, `${modeName}.env`);
+    if (existsSync(customProfilePath)) {
+      const profileMap = parseEnvMap(readNormalized(customProfilePath));
+      for (const [key, val] of profileMap.entries()) {
+        if (val !== "") {
+          effective.set(key, val);
+        }
+      }
+    }
+  }
+
+  for (const [key, val] of stackMap.entries()) {
+    if (val !== "") {
+      effective.set(key, val);
+    }
+  }
+  return effective;
+}
+
+// Resolves effective per-layer settings by merging manifest layer defaults with explicit layer overrides.
+function resolveEffectiveLayer(layer, layerMap, manifest) {
+  const effective = new Map();
+  const layerDefaults =
+    (manifest.defaults && manifest.defaults.layers && manifest.defaults.layers[layer]) || {};
+  for (const [key, val] of Object.entries(layerDefaults)) {
+    effective.set(key, String(val));
+  }
+  for (const [key, val] of layerMap.entries()) {
+    if (val !== "") {
+      effective.set(key, val);
+    }
+  }
+  return effective;
+}
+
+// Detects drift only for mode keys explicitly set in stack.env (omitted keys inherit cleanly).
 function detectPresetDrift(stackMap, manifest) {
   const modeName = (stackMap.get("STG_MODE") || "").trim();
   const preset = manifest.presets && manifest.presets[modeName];
@@ -159,6 +188,9 @@ function detectPresetDrift(stackMap, manifest) {
   }
   const diffs = [];
   for (const key of PRESET_CHECK_KEYS) {
+    if (!stackMap.has(key)) {
+      continue;
+    }
     const expected = preset[key];
     if (expected === undefined) {
       continue;
@@ -171,19 +203,44 @@ function detectPresetDrift(stackMap, manifest) {
   return diffs;
 }
 
-// Migrates an existing env file non-destructively against a template.
-// Preserves all existing user values, appends missing keys, and optionally
-// fills empty keys from legacy v2.0 overrides.
-function migrateEnvContent(existingText, templateText, version, legacyOverrides) {
+// Builds a clean minimal override-only stack.env for fresh CLI initialization.
+function buildMinimalStackEnv() {
+  return [
+    OVERRIDE_HEADER,
+    "# Reference: docs/configuration.md | Layer configs: .agents/stg/layers/{l1,l2,l3}.env",
+    "",
+    "STG_MODE=\"standard\""
+  ].join("\n") + "\n";
+}
+
+// Builds a clean minimal override-only layer env file for fresh CLI initialization.
+function buildMinimalLayerEnv(layer, overrides) {
+  const upper = layer.toUpperCase();
+  const lines = [
+    OVERRIDE_HEADER,
+    `# Spec-Test-Gate (STG) — ${upper} Configuration | Reference: docs/configuration.md`,
+    ""
+  ];
+  const entries = Object.entries(overrides || {}).filter(([, val]) => Boolean(val));
+  const hasCmd = entries.some(([key]) => key === `${upper}_CMD`);
+  for (const [key, val] of entries) {
+    lines.push(formatEnvLine(key, val));
+  }
+  if (!hasCmd) {
+    lines.push(`${upper}_CMD=""`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+// Migrates an existing env file non-destructively without bloating override-only files.
+// Only fills explicitly empty or missing keys when a legacy v2.0 value is being carried over.
+function migrateEnvOverridesOnly(existingText, version, legacyOverrides) {
   const overrides = legacyOverrides || {};
   const existingMap = parseEnvMap(existingText);
-  const templateEntries = parseTemplateEntries(templateText);
-
   let updatedText = String(existingText).replace(/\r\n/g, "\n");
-  let addedKeys = [];
-  let filledKeys = [];
+  const addedKeys = [];
+  const filledKeys = [];
 
-  // Fill explicitly empty target keys if a legacy override value exists.
   const lines = updatedText.split("\n");
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = lines[i].trim();
@@ -204,27 +261,19 @@ function migrateEnvContent(existingText, templateText, version, legacyOverrides)
   }
   updatedText = lines.join("\n");
 
-  const missingBlocks = [];
-  for (const entry of templateEntries) {
-    if (existingMap.has(entry.key)) {
+  const missingLegacyLines = [];
+  for (const [key, val] of Object.entries(overrides)) {
+    if (!val || existingMap.has(key)) {
       continue;
     }
-    const lineToAdd = overrides[entry.key]
-      ? formatEnvLine(entry.key, overrides[entry.key])
-      : entry.rawLine;
-    const blockLines = [];
-    if (entry.comments.length > 0) {
-      blockLines.push(...entry.comments);
-    }
-    blockLines.push(lineToAdd);
-    missingBlocks.push(blockLines.join("\n"));
-    addedKeys.push(entry.key);
+    missingLegacyLines.push(formatEnvLine(key, val));
+    addedKeys.push(key);
   }
 
-  if (missingBlocks.length > 0) {
+  if (missingLegacyLines.length > 0) {
     const trimmedEnd = updatedText.replace(/\n+$/, "");
-    const header = `# --- Migrated by STG v${version} ---`;
-    updatedText = `${trimmedEnd}\n\n${header}\n${missingBlocks.join("\n\n")}\n`;
+    const header = `# --- Migrated legacy values by STG v${version} ---`;
+    updatedText = `${trimmedEnd}\n\n${header}\n${missingLegacyLines.join("\n")}\n`;
   } else if (!updatedText.endsWith("\n")) {
     updatedText = updatedText + "\n";
   }
@@ -278,7 +327,7 @@ function syncGitignore(projectDir, checkOnly) {
   return { status: "updated", path: ".gitignore" };
 }
 
-// Synchronizes .agents/stg/ project files idempotently with non-destructive schema migration.
+// Synchronizes .agents/stg/ project files idempotently using override-only defaults and legacy carryover.
 function syncProjectState(projectDir, options) {
   const { force, checkOnly } = options;
   if (isStgWorkflowRepo(projectDir)) {
@@ -304,11 +353,34 @@ function syncProjectState(projectDir, options) {
 
   const results = [];
 
-  // Read any legacy v2.0 stack.env keys to assist non-destructive migration into layers/.
+  // Read existing stack.env (including any legacy v2.0 keys) for non-destructive migration.
   const stackPath = resolve(projectDir, manifest.stackEnvPath);
-  const existingStackMap = existsSync(stackPath)
+  const stackExisted = existsSync(stackPath);
+  const existingStackMap = stackExisted
     ? parseEnvMap(readNormalized(stackPath))
     : new Map();
+
+  // Compute the post-sync stack map so --force derives active layers from the newly written config.
+  let targetStackMap = existingStackMap;
+  if (!stackExisted || force) {
+    const initialStack = buildMinimalStackEnv();
+    targetStackMap = parseEnvMap(initialStack);
+    if (!checkOnly) {
+      writeAtomic(stackPath, initialStack);
+    }
+    results.push({
+      path: manifest.stackEnvPath,
+      status: stackExisted ? "overwritten" : "created"
+    });
+  } else {
+    results.push({ path: manifest.stackEnvPath, status: "unchanged" });
+  }
+
+  const effectiveStack = resolveEffectiveStack(targetStackMap, manifest, projectDir);
+  const activeLayers = (effectiveStack.get("STG_TEST_LAYERS") || "L1,L2")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
 
   const legacyLayerOverrides = {
     l1: {
@@ -323,54 +395,36 @@ function syncProjectState(projectDir, options) {
     }
   };
 
-  // Sync stack.env and layer env files using key-preserving migration.
-  const envTargets = [
-    {
-      rel: manifest.stackEnvPath,
-      templateRel: "templates/stack.env.template",
-      overrides: {}
-    },
-    {
-      rel: `${manifest.layersDir}/l1.env`,
-      templateRel: "templates/layers/l1.env.template",
-      overrides: legacyLayerOverrides.l1
-    },
-    {
-      rel: `${manifest.layersDir}/l2.env`,
-      templateRel: "templates/layers/l2.env.template",
-      overrides: legacyLayerOverrides.l2
-    },
-    {
-      rel: `${manifest.layersDir}/l3.env`,
-      templateRel: "templates/layers/l3.env.template",
-      overrides: legacyLayerOverrides.l3
-    }
-  ];
+  for (const layerKey of ["l1", "l2", "l3"]) {
+    const layerRel = `${manifest.layersDir}/${layerKey}.env`;
+    const absPath = resolve(projectDir, layerRel);
+    const layerExisted = existsSync(absPath);
+    const overrides = legacyLayerOverrides[layerKey];
+    const hasLegacy = Object.values(overrides).some(Boolean);
+    const isActive = activeLayers.includes(layerKey);
 
-  for (const item of envTargets) {
-    const absPath = resolve(projectDir, item.rel);
-    const templateText = readNormalized(resolve(CORE_DIR, item.templateRel));
-    if (!existsSync(absPath) || force) {
-      let initial = templateText;
-      if (Object.values(item.overrides).some(Boolean)) {
-        initial = migrateEnvContent(templateText, templateText, manifest.version, item.overrides).content;
-      }
+    if (!layerExisted && !isActive && !hasLegacy && !force) {
+      continue;
+    }
+
+    if (!layerExisted || force) {
+      const initialLayer = buildMinimalLayerEnv(layerKey, overrides);
       if (!checkOnly) {
-        writeAtomic(absPath, initial);
+        writeAtomic(absPath, initialLayer);
       }
       results.push({
-        path: item.rel,
-        status: existsSync(absPath) ? "overwritten" : "created"
+        path: layerRel,
+        status: layerExisted ? "overwritten" : "created"
       });
     } else {
       const existing = readNormalized(absPath);
-      const migrated = migrateEnvContent(existing, templateText, manifest.version, item.overrides);
+      const migrated = migrateEnvOverridesOnly(existing, manifest.version, overrides);
       if (migrated.changed) {
         if (!checkOnly) {
           writeAtomic(absPath, migrated.content);
         }
         results.push({
-          path: item.rel,
+          path: layerRel,
           status: "migrated",
           detail: [
             migrated.addedKeys.length ? `added: ${migrated.addedKeys.join(", ")}` : "",
@@ -380,21 +434,22 @@ function syncProjectState(projectDir, options) {
             .join("; ")
         });
       } else {
-        results.push({ path: item.rel, status: "unchanged" });
+        results.push({ path: layerRel, status: "unchanged" });
       }
     }
   }
 
   // Sync test-rules.md only if missing or forced (user-owned qualitative rules).
   const testRulesAbs = resolve(projectDir, manifest.testRulesPath);
+  const testRulesExisted = existsSync(testRulesAbs);
   const testRulesTpl = readNormalized(resolve(CORE_DIR, "templates/test-rules.md.template"));
-  if (!existsSync(testRulesAbs) || force) {
+  if (!testRulesExisted || force) {
     if (!checkOnly) {
       writeAtomic(testRulesAbs, testRulesTpl);
     }
     results.push({
       path: manifest.testRulesPath,
-      status: existsSync(testRulesAbs) ? "overwritten" : "created"
+      status: testRulesExisted ? "overwritten" : "created"
     });
   } else {
     results.push({ path: manifest.testRulesPath, status: "unchanged" });
@@ -422,6 +477,7 @@ function syncProjectState(projectDir, options) {
   const nextManifest = {
     stg_version: manifest.version,
     schema_version: manifest.schemaVersion,
+    config_style: "override-only",
     source: `github:${REPO_SLUG}`,
     installed_at: (previousManifest && previousManifest.installed_at) || nowIso,
     updated_at: nowIso,
@@ -439,6 +495,7 @@ function syncProjectState(projectDir, options) {
     previousManifest &&
     previousManifest.stg_version === nextManifest.stg_version &&
     previousManifest.schema_version === nextManifest.schema_version &&
+    previousManifest.config_style === nextManifest.config_style &&
     JSON.stringify(previousManifest.template_hashes || {}) === JSON.stringify(nextManifest.template_hashes);
 
   if (manifestUnchanged) {
@@ -596,7 +653,7 @@ function resolveHosts(hostFlag) {
     .filter(Boolean);
 }
 
-// Runs diagnostic checks on host CLIs and current project STG state.
+// Runs diagnostic checks on host CLIs and current project STG state with override-only inheritance.
 function runDoctor(projectDir) {
   const manifest = loadCoreManifest();
   let hasErrors = false;
@@ -647,17 +704,18 @@ function runDoctor(projectDir) {
   }
 
   const stackMap = parseEnvMap(readNormalized(stackPath));
-  const activeLayers = (stackMap.get("STG_TEST_LAYERS") || "")
+  const effectiveStack = resolveEffectiveStack(stackMap, manifest, projectDir);
+  const activeLayers = (effectiveStack.get("STG_TEST_LAYERS") || "")
     .split(",")
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
-  const reviewMode = stackMap.get("STG_REVIEW_MODE") || "gated";
-  const verifyTiming = stackMap.get("STG_VERIFY_TIMING") || "end-of-phase";
+  const reviewMode = effectiveStack.get("STG_REVIEW_MODE") || "gated";
+  const verifyTiming = effectiveStack.get("STG_VERIFY_TIMING") || "end-of-phase";
   console.log(
-    `  - [OK] stack.env: mode=${stackMap.get("STG_MODE") || "unknown"}, layers=[${activeLayers.join(",")}], review=${reviewMode}, timing=${verifyTiming}`
+    `  - [OK] stack.env (effective): mode=${effectiveStack.get("STG_MODE") || "unknown"}, layers=[${activeLayers.join(",")}], review=${reviewMode}, timing=${verifyTiming}`
   );
 
-  // Flag preset drift without overwriting user settings.
+  // Flag preset drift only for explicitly set keys in stack.env (omitted keys inherit cleanly).
   const presetDrifts = detectPresetDrift(stackMap, manifest);
   if (presetDrifts.length > 0) {
     const summary = presetDrifts
@@ -680,31 +738,21 @@ function runDoctor(projectDir) {
     const lower = layer.toLowerCase();
     const layerRel = `${manifest.layersDir}/${lower}.env`;
     const layerAbs = resolve(projectDir, layerRel);
-    const tplRel = `templates/layers/${lower}.env.template`;
     if (!existsSync(layerAbs)) {
       console.log(`  - [ERROR] Active layer ${layer} config missing: ${layerRel}`);
       hasErrors = true;
       continue;
     }
     const layerMap = parseEnvMap(readNormalized(layerAbs));
+    const effectiveLayer = resolveEffectiveLayer(layer, layerMap, manifest);
     const cmdKey = `${layer}_CMD`;
-    const cmdVal = layerMap.get(cmdKey) || "";
+    const cmdVal = effectiveLayer.get(cmdKey) || "";
     if (!cmdVal) {
-      console.log(`  - [WARN] ${layerRel}: ${cmdKey} is blank (configure via /stg-init or edit file).`);
+      console.log(`  - [WARN] ${layerRel}: ${cmdKey} is blank (configure via /stg-init or /stg-config).`);
     } else {
       console.log(
-        `  - [OK] ${layerRel}: runtime=${layerMap.get(`${layer}_RUNTIME`) || "default"}, report=${layerMap.get(`${layer}_REPORT_MODE`) || "terminal-auto"}`
+        `  - [OK] ${layerRel} (effective): runtime=${effectiveLayer.get(`${layer}_RUNTIME`) || "default"}, report=${effectiveLayer.get(`${layer}_REPORT_MODE`) || "terminal-auto"}, timing=${effectiveLayer.get(`${layer}_VERIFY_TIMING`) || "inherit"}`
       );
-    }
-
-    if (existsSync(resolve(CORE_DIR, tplRel))) {
-      const tplEntries = parseTemplateEntries(readNormalized(resolve(CORE_DIR, tplRel)));
-      const missing = tplEntries.filter((e) => !layerMap.has(e.key)).map((e) => e.key);
-      if (missing.length > 0) {
-        console.log(
-          `  - [WARN] ${layerRel}: missing schema keys (${missing.join(", ")}). Run '/stg-init --migrate' or 'stg update --project'.`
-        );
-      }
     }
   }
 
@@ -723,6 +771,9 @@ function runDoctor(projectDir) {
       ? "  - [OK] .gitignore: STG managed block present"
       : "  - [WARN] .gitignore: STG managed reports ignore block missing (run '/stg-init --migrate' or 'stg update --project')"
   );
+
+  console.log("");
+  console.log("Tip: Run '/stg-config' to change behavior in plain language, or '/stg-info' to ask workflow questions.");
 
   return hasErrors ? 1 : 0;
 }
@@ -777,8 +828,8 @@ function printHelp(manifest) {
   console.log("Commands:");
   console.log("  install   Idempotently install STG plugin on detected host CLIs (claude, dsh, agy)");
   console.log("  update    Idempotently update host plugins and/or migrate project .agents/stg/ schema");
-  console.log("  init      Scaffold or non-destructively migrate .agents/stg/ in current target project");
-  console.log("  doctor    Inspect host CLIs, .stg-manifest.json, stack.env, preset drift, and layers/*.env");
+  console.log("  init      Scaffold minimal override-only .agents/stg/ state in current target project");
+  console.log("  doctor    Inspect host CLIs, .stg-manifest.json, effective config, preset drift, and layers/*.env");
   console.log("  version   Print STG core and schema version");
   console.log("");
   console.log("Options:");

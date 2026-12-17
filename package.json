@@ -1,7 +1,7 @@
 {
   "name": "dsh-spec-test-gate",
-  "version": "2.1.1",
-  "description": "Spec-Test-Gate (STG) v2.1: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with split L1 Unit / L2 Integration / L3 System-Acceptance layers, orthogonal review & verify timing, isolated subagents, and idempotent GitHub-first CLI.",
+  "version": "2.2.0",
+  "description": "Spec-Test-Gate (STG) v2.2: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with Quickstart override-only config, natural-language /stg-config, read-only /stg-info, split L1/L2/L3 test layers, isolated subagents, and idempotent GitHub-first CLI.",
   "type": "module",
   "main": "lib/index.js",
   "bin": {
@@ -21,6 +21,7 @@
     "bin",
     "core",
     "adapters",
+    "docs",
     "lib",
     "scripts",
     "cordis.patch.yml",
@@ -46,9 +47,33 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
+    "url": "git+https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
   },
   "engines": {
     "node": ">=18"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-agent": "*",
+    "@deepseek-ai/dsh-commands": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-skill": "*",
+    "@deepseek-ai/dsh-system-prompt": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": { "optional": true },
+    "@deepseek-ai/dsh-agent": { "optional": true },
+    "@deepseek-ai/dsh-commands": { "optional": true },
+    "@deepseek-ai/dsh-llm": { "optional": true },
+    "@deepseek-ai/dsh-skill": { "optional": true },
+    "@deepseek-ai/dsh-system-prompt": { "optional": true }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "engines": {
+      "dsh": ">=0.1.7-rc.1"
+    }
   }
 }

@@ -19,9 +19,9 @@ Turn verified Red tasks into Green production code strictly from the user-approv
 
 ## Precondition — Active-Layers-Red Gate (NO BYPASS)
 
-1. Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, `.agents/stg/test-rules.md`, and resolve `.agents/stg/<slug>/task_queue.md` (if multiple epics exist and `--epic` is omitted, ask via `UI.AskInteractive` and HALT).
-2. Read `STG_TEST_LAYERS` from the epic snapshot / `.agents/stg/stack.env`.
-3. Determine effective review mode (`--no-review` overrides `STG_REVIEW_MODE`; default `gated`) and effective verification timing per active layer (`L*_VERIFY_TIMING` overriding `STG_VERIFY_TIMING`, default `end-of-phase`).
+1. Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, `.agents/stg/test-rules.md`, and resolve `.agents/stg/<slug>/task_queue.md` (if multiple epics exist and `--epic` is omitted, ask via `UI.AskInteractive` and HALT). Resolve any omitted override-only keys from the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) and `core/manifest.json` `defaults`.
+2. Read effective `STG_TEST_LAYERS` from the epic snapshot / resolved config.
+3. Determine effective review mode (`--no-review` overrides effective `STG_REVIEW_MODE`; default `gated`) and effective verification timing per active layer (`L*_VERIFY_TIMING` overriding effective `STG_VERIFY_TIMING`, default `end-of-phase`).
 4. **ALL ACTIVE LAYERS MUST BE VERIFIED `Red`:**
    - In `gated` mode: check the next pending task (`Impl Status` != `Green` and != `Implemented`).
    - In `no-review` mode: check EVERY pending task in the queue before starting.
@@ -30,14 +30,14 @@ Turn verified Red tasks into Green production code strictly from the user-approv
 
 ## Execution Flow (Orchestrator + Subagents with Fallback)
 
-Check `STG_SUBAGENT_MODE` in `.agents/stg/stack.env` and whether `Runtime.SpawnSubagent` is supported:
+Check effective `STG_SUBAGENT_MODE` and whether `Runtime.SpawnSubagent` is supported:
 
 ### Path A — Subagent Orchestration (`Runtime.SpawnSubagent` available and mode != `fresh-session`)
 
 The current session acts strictly as **`orchestrator`** (it MUST NOT write production code or modify test files directly):
 
 1. **Per-Task Implementation Loop:** Select the next pending task `T-[N]` in queue order:
-   - Extract ONLY `T-[N]`'s `Summary`, `Implementer Prompt`, relevant spec excerpt, frozen test file paths, active layer configs from `.agents/stg/layers/l*.env`, and matching sections of `.agents/stg/test-rules.md`. Do NOT pass Phase 0 discussion history or unrelated tasks.
+   - Extract ONLY `T-[N]`'s `Summary`, `Implementer Prompt`, relevant spec excerpt, frozen test file paths, effective active layer configs (from `.agents/stg/layers/l*.env` + manifest defaults), and matching sections of `.agents/stg/test-rules.md`. Do NOT pass Phase 0 discussion history or unrelated tasks.
    - Instruct the subagent explicitly on verification timing (`per-task` layers vs `end-of-phase` layers where intermediate build/test execution is skipped).
    - Spawn an isolated **`implementer`** subagent via `Runtime.SpawnSubagent` for ONLY `T-[N]` and record its `subagent_id` and touched production file paths.
    - When the subagent finishes:
@@ -51,12 +51,12 @@ The current session acts strictly as **`orchestrator`** (it MUST NOT write produ
 2. **End-of-Phase Verification (when any active layer uses `end-of-phase` timing):**
    - Run `FORMAT_CMD` (if configured), `BUILD_CHECK_CMD` (if configured), and `LINT_CMD` (if configured) once.
    - For each active `end-of-phase` layer (`L1`, `L2`, `L3`):
-     - Honor `L*_ENV_LIFECYCLE` (`per-run`: run `L*_ENV_UP_CMD` -> `L*_HEALTHCHECK_CMD` -> `L*_PREPARE_CMD` once).
-     - Execute according to `L*_REPORT_MODE`:
+     - Honor effective `L*_ENV_LIFECYCLE` (`per-run`: run `L*_ENV_UP_CMD` -> `L*_HEALTHCHECK_CMD` -> `L*_PREPARE_CMD` once).
+     - Execute according to effective `L*_REPORT_MODE`:
        - `terminal-auto`: execute `L*_EXEC_PREFIX` + `L*_CMD` and read stdout/stderr + exit code.
        - `terminal-manual`: print the exact command(s), **HALT**, and wait for the user to run them and paste the terminal output back.
        - `file`: execute the command and read the report inside `L*_REPORT_DIR`.
-     - Run `L*_ENV_DOWN_CMD` once (if configured and `L*_ENV_LIFECYCLE="per-run"`).
+     - Run `L*_ENV_DOWN_CMD` once (if configured and effective `L*_ENV_LIFECYCLE="per-run"`).
    - Run `REGRESSION_TEST_CMD` (if configured).
    - **Targeted Failure Routing (`Runtime.ResumeSubagent`):**
      - If ANY compile error, lint error, or test failure appears in the report:
@@ -65,7 +65,7 @@ The current session acts strictly as **`orchestrator`** (it MUST NOT write produ
        - Verify again that **ZERO test files were edited** and re-run verification.
        - Apply a **2-strike Circuit Breaker HALT** on `T-[N]` if it fails twice in a row (even in `--no-review` mode).
    - Once all checks pass, update every verified task's `Impl Status` from `Implemented` -> **`Green`** in `.agents/stg/<slug>/task_queue.md`.
-   - Print the final per-task Green summary and recommend `/stg-audit --epic <slug>` (mandatory if `STG_AUDIT_REQUIRED="true"`).
+   - Print the final per-task Green summary and recommend `/stg-audit --epic <slug>` (mandatory if effective `STG_AUDIT_REQUIRED="true"`).
 
 ### Path B — Fresh-Session Fallback (`Runtime.SpawnSubagent` unavailable or `STG_SUBAGENT_MODE="fresh-session"`)
 
@@ -74,7 +74,7 @@ The current session acts strictly as **`orchestrator`** (it MUST NOT write produ
 
 ## Platform Capability Binding (Claude Code)
 
-- **`UI.AskInteractive`:** Prefer Claude Code's native `AskUserQuestion` tool to present `QUESTION [N]` items with `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... as selectable choices (plus free-text custom reply) and `SUGGESTION [S-K]` accept/reject prompts. If unavailable or if a batch exceeds widget limits, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
-- **`Runtime.SpawnSubagent`:** Use Claude Code's native `Agent` / `Task` subagent tool to spawn an isolated `test-author`, `implementer`, or `auditor` worker with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections — zero Phase 0 transcript. Record the returned agent ID per task. If subagent execution is disabled or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card.
+- **`UI.AskInteractive`:** Prefer Claude Code's native `AskUserQuestion` tool (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items with `SUGGESTION [N.1]`, `SUGGESTION [N.2]`, ... as selectable choices (plus free-text custom reply) and `SUGGESTION [S-K]` accept/reject prompts. If unavailable or if a batch exceeds widget limits, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
+- **`Runtime.SpawnSubagent`:** Use Claude Code's native `Agent` / `Task` subagent tool to spawn an isolated `test-author`, `implementer`, or `auditor` worker with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections — zero Phase 0 transcript. Record the returned agent ID per task. If subagent execution is disabled or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card.
 - **`Runtime.ResumeSubagent`:** Use Claude Code's native `Agent` / `Task` resume parameter with the recorded per-task agent ID to route end-of-phase compile, lint, or test failures directly back to the exact worker that authored `T-[N]`. If resume is unavailable, spawn a single-task Fix subagent (or emit a targeted Fix Handoff Card) with ONLY `T-[N]`'s prompt, diff, and failure log.
-- **`Command.Register`:** Slash commands inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`) via `plugins/spec-test-gate/commands/<name>.md`.
+- **`Command.Register`:** Slash commands inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`) via `plugins/spec-test-gate/commands/<name>.md`.
