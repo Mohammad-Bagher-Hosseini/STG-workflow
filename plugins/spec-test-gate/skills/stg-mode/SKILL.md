@@ -24,7 +24,7 @@ Inspect, switch, or create named test/task rigor modes stored under `.agents/stg
    - Verify `.agents/stg/stack.env` exists. If not, HALT and instruct the user to run `/stg-init` first.
    - Conduct all menus and descriptions in the **user's active conversation language** using plain, jargon-free descriptions of behavior (see `docs/configuration.md` for full preset details).
 2. **Mode Discovery:**
-   - Load built-in presets from `core/manifest.json`:
+   - Load built-in presets from `core/manifest.json` (mirrored in `workflow.md` Section 4):
      - `lite`: `STG_TEST_LAYERS="L1"`, `STG_QUADRANTS="Q1"`, `STG_TASK_GRANULARITY="coarse"`, `STG_VERIFY_TIMING="end-of-phase"`, `STG_AUDIT_REQUIRED="false"`
      - `standard`: `STG_TEST_LAYERS="L1,L2"`, `STG_QUADRANTS="Q1,Q4"`, `STG_TASK_GRANULARITY="balanced"`, `STG_VERIFY_TIMING="end-of-phase"`, `STG_AUDIT_REQUIRED="false"`
      - `full`: `STG_TEST_LAYERS="L1,L2,L3"`, `STG_QUADRANTS="Q1,Q2,Q3,Q4"`, `STG_TASK_GRANULARITY="atomic"`, `STG_VERIFY_TIMING="end-of-phase"`, `STG_AUDIT_REQUIRED="true"`
@@ -39,8 +39,8 @@ Inspect, switch, or create named test/task rigor modes stored under `.agents/stg
    - **`<preset|custom-name>`:**
      - Resolve the mode from built-in presets or `.agents/stg/modes/<name>.env` (reject `custom` because `custom` is reserved for unnamed `stack.env`-only settings). If not found, list available modes and HALT.
      - **Override-Only Clean Switch:**
-       - If switching to a built-in preset (`lite`, `standard`, `full`): set `STG_MODE="<preset>"` in `.agents/stg/stack.env` and remove any redundant or stale preset keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`) from `stack.env` so it cleanly inherits all preset values directly from `core/manifest.json` (preserving all user command variables and non-preset overrides such as `STG_REVIEW_MODE`).
-       - If switching to a named custom profile (`.agents/stg/modes/<name>.env`): set `STG_MODE="<name>"` in `.agents/stg/stack.env` and apply/sync the profile's mode keys cleanly, preserving all user command variables.
+       - If switching to a built-in preset (`lite`, `standard`, `full`): set `STG_MODE="<preset>"` in `.agents/stg/stack.env` and remove any redundant or stale preset keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`) from `stack.env` so it cleanly inherits all preset values directly from `core/manifest.json` / `workflow.md` (preserving all user command variables and non-preset overrides such as `STG_REVIEW_MODE`).
+       - If switching to a named custom profile (`.agents/stg/modes/<name>.env`): set `STG_MODE="<name>"` in `.agents/stg/stack.env` and remove any stale mode keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, plus `STG_REVIEW_MODE` if defined by the profile) from `stack.env` instead of duplicating them — so `stack.env` inherits cleanly from `.agents/stg/modes/<name>.env` and future edits to that profile take effect automatically without being shadowed, while preserving all user command variables.
      - If the profile defines `L3_EXTERNAL_DEPS` or `L3_ALLOW_MUTATION_AUDIT`, apply them to `.agents/stg/layers/l3.env`.
      - Check every newly enabled layer in effective `STG_TEST_LAYERS`: verify `.agents/stg/layers/l<N>.env` exists and has a non-empty `L<N>_CMD`. If missing or blank, auto-inspect the project for suggestions and interactively collect the required layer command via `UI.AskInteractive`, writing a clean override-only `.agents/stg/layers/l<N>.env`.
    - **`create <name>`:**
