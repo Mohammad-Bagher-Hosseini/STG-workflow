@@ -33,7 +33,7 @@ By default, `/stg-init` runs a fast **2-step Quickstart** (auto-detecting projec
 When `--check` is passed, **DO NOT modify or create any file**. Inspect the project and output a concise status report:
 
 1. **Manifest Check (`.agents/stg/.stg-manifest.json`):**
-   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.2.0`, `schema_version: 2`).
+   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.2.1`, `schema_version: 2`).
 2. **Global Config, Inheritance & Preset Drift Check (`.agents/stg/stack.env`):**
    - Resolve effective values by layering: `core/manifest.json` `defaults.global` -> active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) -> explicit keys in `.agents/stg/stack.env`.
    - **Override-Only Awareness:** Keys omitted from `.agents/stg/stack.env` that cleanly inherit from the active preset or `core/manifest.json` defaults are **`OK (inherited)`** — NEVER flag omitted default keys as `MISSING`.
@@ -48,12 +48,12 @@ When `--check` is passed, **DO NOT modify or create any file**. Inspect the proj
    - Print a clean status table (`OK` | `MISSING` | `MIGRATE` | `DRIFT` | `WARN`).
    - Right below the table, add a **2-line plain-language summary** (in the user's conversation language) describing how the current configuration actually behaves in practice (active test layers, whether STG pauses after each task for review, when tests run, and whether mutation audit runs).
    - Add a **1-line discovery tip** (in the user's conversation language) reminding the user they can change any part of this behavior in plain language via `/stg-config` (with one concrete example) or ask questions about how STG works via `/stg-info`.
-   - If everything is healthy, confirm `STG v2.2.0` project state is up-to-date and ready, and stop.
+   - If everything is healthy, confirm `STG v2.2.1` project state is up-to-date and ready, and stop.
    - If anything is missing, outdated, or drifted, offer via `UI.AskInteractive` (or numbered choices) to run `/stg-init --migrate` (non-destructive) or `/stg-init` (setup) — and **HALT** without changing files until the user confirms.
 
 ## Mode B — Idempotent Non-Destructive Migration (`/stg-init --migrate`)
 
-When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.2.0`, `schema_version: 2`):
+When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.2.1`, `schema_version: 2`):
 
 1. **Key-Preserving `.env` Compatibility:**
    - Never overwrite any existing non-empty key in `.agents/stg/stack.env` or `.agents/stg/layers/l*.env`.
@@ -136,7 +136,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
    - Write or update `.agents/stg/.stg-manifest.json` (preserving `installed_at` if already present):
      ```json
      {
-       "stg_version": "2.2.0",
+       "stg_version": "2.2.1",
        "schema_version": 2,
        "config_style": "override-only",
        "installed_via": "harness",
