@@ -10,9 +10,9 @@ Follow the core `spec-test-gate` workflow rules and the phase instructions below
 
 # Phase: Init (`/stg-init`)
 
-Configure, inspect (`--check`), or non-destructively migrate (`--migrate`) STG project state under `.agents/stg/` in the CURRENT target project directory — **100% inside the host harness (zero terminal commands required)**.
+Configure, inspect (`--check`), or non-destructively migrate (`--migrate`) STG project state under `.agents/stg/` in the CURRENT target project directory — **100% inside the host harness (zero terminal commands required for the user)**.
 
-By default, `/stg-init` runs a fast **2-step Quickstart** (auto-detecting project commands and writing minimal **override-only** `.env` files that inherit defaults from the active preset and `core/manifest.json`). Pass `--advanced` for full granular control over every policy and layer option. There are **NO hardcoded framework templates**.
+By default, `/stg-init` runs a fast **2-step Quickstart** (auto-detecting project commands via `Runtime.ProgrammaticExec` `stg_discover_stack` when available and writing minimal **override-only** `.env` files that inherit defaults from the active preset and `core/manifest.json`). Pass `--advanced` for full granular control over every policy and layer option. There are **NO hardcoded framework templates**.
 
 ## Syntax
 
@@ -24,16 +24,16 @@ By default, `/stg-init` runs a fast **2-step Quickstart** (auto-detecting projec
 
 - Run ONLY inside a target project repository, never inside `STG-workflow`.
 - **Language-Adaptive & Jargon-Free UX:** Present ALL prompts, preset descriptions, health summaries, and tips in the **user's active conversation language**. Explain concrete behavior rather than raw variable names; keep technical identifiers (command names, `.env` keys, file paths) in English.
-- Perform ALL checks, directory/file writes, non-destructive `.env` migrations, `.stg-manifest.json` updates, and `.gitignore` managed-block upserts directly via the harness's native file tools. NEVER tell the user to open a terminal or run `node`/`npx` scripts.
+- Perform ALL checks, directory/file writes, non-destructive `.env` migrations, `.stg-manifest.json` updates, and `.gitignore` managed-block upserts internally via `Runtime.ProgrammaticExec` (when available) or the harness's native file tools. NEVER tell the user to open a terminal or run `node`/`npx` scripts.
 - Write ONLY under `.agents/stg/` plus the idempotent STG managed block inside `.gitignore` (for `.agents/stg/reports/`).
 - Never copy plugin files into the project and never touch `AGENTS.md`.
 
 ## Mode A — Read-Only Health Check & Dry-Run (`/stg-init --check`)
 
-When `--check` is passed, **DO NOT modify or create any file**. Inspect the project and output a concise status report:
+When `--check` is passed, **DO NOT modify or create any file**. Prefer calling `Runtime.ProgrammaticExec` (`stg_project_state` with `action: "inspect"`) in a single pass (falling back to native file reads if unavailable), then output a concise status report:
 
 1. **Manifest Check (`.agents/stg/.stg-manifest.json`):**
-   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.2.1`, `schema_version: 2`).
+   - Report whether it exists and compare `stg_version` / `schema_version` against the active plugin core (`v2.3.0-beta.1`, `schema_version: 2`).
 2. **Global Config, Inheritance & Preset Drift Check (`.agents/stg/stack.env`):**
    - Resolve effective values by layering: `core/manifest.json` `defaults.global` -> active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) -> explicit keys in `.agents/stg/stack.env`.
    - **Override-Only Awareness:** Keys omitted from `.agents/stg/stack.env` that cleanly inherit from the active preset or `core/manifest.json` defaults are **`OK (inherited)`** — NEVER flag omitted default keys as `MISSING`.
@@ -46,16 +46,17 @@ When `--check` is passed, **DO NOT modify or create any file**. Inspect the proj
    - Check whether `.gitignore` contains the managed block `# >>> STG-WORKFLOW MANAGED START` ... `# <<< STG-WORKFLOW MANAGED END` ignoring `.agents/stg/reports/`.
 5. **Plain-Language Summary, `/stg-config` & `/stg-info` Tips & Actionable Next Step (`UI.AskInteractive`):**
    - Print a clean status table (`OK` | `MISSING` | `MIGRATE` | `DRIFT` | `WARN`).
-   - Right below the table, add a **2-line plain-language summary** (in the user's conversation language) describing how the current configuration actually behaves in practice (active test layers, whether STG pauses after each task for review, when tests run, and whether mutation audit runs).
+   - Right below the table, add a **2-line plain-language summary** (in the user's conversation language) describing how the current configuration actually behaves in practice (active test layers, whether STG pauses after each task for review, when tests run, execution mode, and whether mutation audit runs).
    - Add a **1-line discovery tip** (in the user's conversation language) reminding the user they can change any part of this behavior in plain language via `/stg-config` (with one concrete example) or ask questions about how STG works via `/stg-info`.
-   - If everything is healthy, confirm `STG v2.2.1` project state is up-to-date and ready, and stop.
+   - If everything is healthy, confirm `STG v2.3.0-beta.1` project state is up-to-date and ready, and stop.
    - If anything is missing, outdated, or drifted, offer via `UI.AskInteractive` (or numbered choices) to run `/stg-init --migrate` (non-destructive) or `/stg-init` (setup) — and **HALT** without changing files until the user confirms.
 
 ## Mode B — Idempotent Non-Destructive Migration (`/stg-init --migrate`)
 
-When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.2.1`, `schema_version: 2`):
+When `--migrate` is passed (or selected interactively on an existing project), preserve 100% of existing user values while bringing `.agents/stg/` up to current schema (`v2.3.0-beta.1`, `schema_version: 2`):
 
 1. **Key-Preserving `.env` Compatibility:**
+   - Prefer `Runtime.ProgrammaticExec` (`stg_project_state` with `action: "migrate"`) when available, or perform the equivalent non-destructive updates with native file tools.
    - Never overwrite any existing non-empty key in `.agents/stg/stack.env` or `.agents/stg/layers/l*.env`.
    - Do NOT bloat minimal override-only `.env` files by appending default keys that are already cleanly inherited from `core/manifest.json`.
    - If legacy v2.0 keys exist in `stack.env` (`L1_UNIT_TEST_CMD`, `L2_API_TEST_CMD`, `L3_E2E_TEST_CMD`, `MIGRATION_CMD`), copy their values into the corresponding empty fields (`L1_CMD`, `L2_CMD`, `L3_CMD`, `L2_PREPARE_CMD`) in `.agents/stg/layers/l*.env` without deleting anything from `stack.env`.
@@ -85,7 +86,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
        4. Keep current config unchanged and stop.
      - If already up-to-date, show current status and **HALT** (reminding the user they can use `/stg-config` for plain-language tweaks, `/stg-info` for questions, `/stg-mode` to switch modes, or `/stg-init --force` to overwrite).
 2. **Project Auto-Discovery (Zero Hardcoded Templates):**
-   - Inspect top-level project files and test layout (e.g., `package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml`, `pom.xml`, `build.gradle`, `Makefile`, `docker-compose.yml`, `bruno.json`, `playwright.config.*`, existing test folders) to infer the most likely:
+   - Prefer a single `Runtime.ProgrammaticExec` call (`stg_discover_stack`) when available; otherwise inspect top-level project files and test layout (`package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml`, `pom.xml`, `build.gradle`, `Makefile`, `docker-compose.yml`, `bruno.json`, `playwright.config.*`, existing test folders) to infer the most likely:
      - L1 Unit test tool, directory, and command.
      - L2 Integration test tool, directory, and command (if present/applicable).
      - L3 System/Acceptance test tool, directory, and command (if present/applicable).
@@ -107,7 +108,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
      Show the auto-detected test command(s) ONLY for the layers enabled by the chosen preset (plus optional `BUILD_CHECK_CMD` and `LINT_CMD` if detected) in a single clean confirmation prompt so the user can approve everything in one click or edit any command before saving.
      - If an active layer's command could not be detected from project files, ask only for that missing command (and optional tool/directory hint).
    - **Minimal Override-Only Output:**
-     - Write `.agents/stg/stack.env` containing ONLY the 2-line Override-Only + `/stg-config` tip header, `STG_MODE="<chosen>"`, and any non-empty shared commands (`BUILD_CHECK_CMD`, `LINT_CMD`, etc.). Omit all policy keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_REVIEW_MODE`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, `STG_SUBAGENT_MODE`) so they inherit cleanly from the preset and `core/manifest.json`!
+     - Write `.agents/stg/stack.env` containing ONLY the 2-line Override-Only + `/stg-config` tip header, `STG_MODE="<chosen>"`, and any non-empty shared commands (`BUILD_CHECK_CMD`, `LINT_CMD`, etc.). Omit all policy keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_REVIEW_MODE`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`, `STG_SUBAGENT_MODE`, `STG_EXEC_MODE`) so they inherit cleanly from the preset and `core/manifest.json`!
      - For each active layer only, write `.agents/stg/layers/l<N>.env` containing ONLY the 2-line Override-Only + `/stg-config` tip header plus project-specific keys (`L<N>_TOOL`, `L<N>_DIR`, `L<N>_CMD`, and `L<N>_RUNTIME` only if different from default).
 
    ### Track 3B — Advanced Path (`/stg-init --advanced`)
@@ -118,6 +119,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
       - Review pauses (`STG_REVIEW_MODE`): pause after every task for human review (`gated`, default) vs. run the queue continuously (`no-review`).
       - Verification timing (`STG_VERIFY_TIMING`): run builds/tests once at end of phase (`end-of-phase`, default) vs. after every single task (`per-task`).
       - Subagent isolation (`STG_SUBAGENT_MODE`): `auto` (default), `force-subagent`, or `fresh-session`.
+      - Programmatic execution engine (`STG_EXEC_MODE`): `auto` (default — use bundled PTC MCP/script engine with automatic fallback), `mcp`, `script`, or `direct-tools` (kill-switch to disable PTC).
    2. **Per-Layer Configs (ask ONLY for layers active in effective `STG_TEST_LAYERS`):**
       - **If `L1` (Unit) is active -> `.agents/stg/layers/l1.env`:** scope, runtime (`local` | `docker`), exec prefix (if `docker`), tool, dir, command, optional target command, report mode (`terminal-auto` | `terminal-manual` | `file`), report dir (if `file`), and optional timing override.
       - **If `L2` (Integration) is active -> `.agents/stg/layers/l2.env`:** scope, runtime (`in-process` | `local` | `docker` | `hybrid`), exec prefix (if needed), tool, dir, command, optional target command; ask env lifecycle commands (`ENV_UP`, `HEALTHCHECK`, `PREPARE`, `ENV_DOWN`, `ENV_LIFECYCLE`) ONLY when runtime is not `in-process`; report mode and optional timing override.
@@ -136,7 +138,7 @@ When `--migrate` is passed (or selected interactively on an existing project), p
    - Write or update `.agents/stg/.stg-manifest.json` (preserving `installed_at` if already present):
      ```json
      {
-       "stg_version": "2.2.1",
+       "stg_version": "2.3.0-beta.1",
        "schema_version": 2,
        "config_style": "override-only",
        "installed_via": "harness",
@@ -157,11 +159,12 @@ When `--migrate` is passed (or selected interactively on an existing project), p
      .agents/stg/reports/
      # <<< STG-WORKFLOW MANAGED END
      ```
-   - Print a concise summary in the **user's conversation language** showing written files, the next step (`/stg` to start your first feature/epic), AND a **1-line discovery tip** explaining that anytime they want to change test timing, review pauses, or layers in plain language they can run `/stg-config` — and anytime they have a question about how STG works or their current status, they can ask `/stg-info`.
+   - Print a concise summary in the **user's conversation language** showing written files, the next step (`/stg` to start your first feature/epic), AND a **1-line discovery tip** explaining that anytime they want to change test timing, review pauses, execution mode, or layers in plain language they can run `/stg-config` — and anytime they have a question about how STG works or their current status, they can ask `/stg-info`.
 
 ## Platform Capability Binding (Google Antigravity)
 
 - **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
 - **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
 - **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
+- **`Runtime.ProgrammaticExec`:** When effective `STG_EXEC_MODE != "direct-tools"`, prefer any configured `stg` MCP server tools (`stg_project_state`, `stg_discover_stack`, `stg_queue_ops`, `stg_check_gate`, `stg_verify_layers`, `stg_parse_report`, `stg_mutation_batch`), or execute the plugin's bundled self-contained runner `node "<plugin-root>/runtime/stg-exec.mjs" <operation> --input '<json>'`. If unavailable or `STG_EXEC_MODE="direct-tools"`, fall back cleanly to native Antigravity file and terminal tools.
 - **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).

@@ -28,13 +28,13 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
 ## Steps
 
 1. **Precondition & Effective State Resolution:**
+   - Prefer a single `Runtime.ProgrammaticExec` call (`stg_project_state` with `action: "inspect"`) when available; otherwise read `.agents/stg/stack.env` and existing `.agents/stg/layers/l*.env` files directly and merge them over `core/manifest.json` `defaults` (mirrored in `workflow.md` Section 5) and the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`).
    - Verify `.agents/stg/stack.env` exists. If not, **HALT** and tell the user to run `/stg-init` first.
-   - Read `.agents/stg/stack.env` and existing `.agents/stg/layers/l*.env` files, then merge them over `core/manifest.json` `defaults` (mirrored in `workflow.md` Section 5) and the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) to understand the exact current effective behavior.
 2. **Collect Intent (when invoked with no arguments):**
    - If the user passed a plain-language request after `/stg-config`, go straight to Step 3.
    - If invoked with no arguments:
      - Show a brief 2–3 line plain-language summary of how STG is currently configured to behave.
-     - Ask via `UI.AskInteractive` what the user wants to adjust, offering common plain-language choices (e.g., change review pauses between tasks, change when tests run, add/remove a test layer, adjust mutation audit, or type any custom request in plain language).
+     - Ask via `UI.AskInteractive` what the user wants to adjust, offering common plain-language choices (e.g., change review pauses between tasks, change when tests run, add/remove a test layer, adjust mutation audit, toggle PTC execution mode / kill-switch, or type any custom request in plain language).
 3. **Translate Intent to Minimal Overrides:**
    Map the user's request to the exact minimal `.env` key(s):
 
@@ -47,6 +47,7 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
      - Task sizing -> `STG_TASK_GRANULARITY` (`coarse` | `balanced` | `atomic`)
      - Mandatory Phase 4 mutation audit -> `STG_AUDIT_REQUIRED` (`true` | `false`)
      - Subagent isolation strategy -> `STG_SUBAGENT_MODE` (`auto` | `force-subagent` | `fresh-session`)
+     - Programmatic Tool Calling engine / kill-switch -> `STG_EXEC_MODE` (`auto` | `mcp` | `script` | `direct-tools`) and `STG_CMD_TIMEOUT_MS`
      - Shared commands -> `BUILD_CHECK_CMD`, `LINT_CMD`, `FORMAT_CMD`, `REGRESSION_TEST_CMD`, `MUTATION_CMD`
    - **Per-layer behavior (`.agents/stg/layers/l{1,2,3}.env`):**
      - Layer scope, runtime, container prefix, tool, test dir, command, target command -> `L<N>_SCOPE`, `L<N>_RUNTIME`, `L<N>_EXEC_PREFIX`, `L<N>_TOOL`, `L<N>_DIR`, `L<N>_CMD`, `L<N>_TARGET_CMD`
@@ -62,16 +63,17 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
      1. Switch to `STG_MODE="custom"` *(recommended for project-local overrides — zero `DRIFT`)* and materialize the active preset's other required mode keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_AUDIT_REQUIRED`, plus non-default `STG_VERIFY_TIMING`) into `.agents/stg/stack.env` so nothing is lost when leaving the preset.
      2. Save as a reusable named profile via `/stg-mode create <name>` and set `STG_MODE="<name>"` (inherits cleanly from `.agents/stg/modes/<name>.env` with zero `DRIFT`).
      3. Keep `STG_MODE` on the built-in preset as an explicit local override (acknowledging that `/stg-init --check` will report `DRIFT` until reset or converted).
-   - **Newly Enabled Layer Check:** If the request activates a test layer (e.g., adding `L2` or `L3`) whose `.agents/stg/layers/l<N>.env` does not exist or lacks `L<N>_CMD`, inspect the project for a suggested command and collect the required `L<N>_CMD` before writing.
+   - **Newly Enabled Layer Check:** If the request activates a test layer (e.g., adding `L2` or `L3`) whose `.agents/stg/layers/l<N>.env` does not exist or lacks `L<N>_CMD`, inspect the project (via `stg_discover_stack` when available) for a suggested command and collect the required `L<N>_CMD` before writing.
 
 4. **Transparent Preview & Confirmation Gate (`UI.AskInteractive`):**
+   - When `Runtime.ProgrammaticExec` is available, generate the exact diff preview using `stg_project_state` (`action: "apply_override"`, `dryRun: true`).
    - Present a crisp preview in the user's conversation language showing:
      1. Exact target file(s) (`.agents/stg/stack.env` and/or `.agents/stg/layers/l<N>.env`).
      2. Exact key change(s): `KEY: <effective before> -> <new value>` (or `remove override -> inherit <default>`).
      3. One plain-language sentence explaining how STG will behave after the change.
    - Ask for confirmation via `UI.AskInteractive` (Apply / Adjust / Cancel) and **HALT** until confirmed.
 5. **Apply & Confirm:**
-   - Edit ONLY the targeted key(s) in the target `.env` file(s), preserving the Override-Only header comments and all unrelated user keys.
+   - Apply ONLY the confirmed targeted key(s) via `stg_project_state` (`action: "apply_override"`, `dryRun: false`) or native file edit, preserving the Override-Only header comments and all unrelated user keys.
    - Confirm what was updated, remind the user that existing `.agents/stg/<slug>/task_queue.md` epics keep their snapshotted mode unless updated, and reference `/stg-info` or `docs/configuration.md` if they ever want the full option catalog.
 
 ## Platform Capability Binding (Google Antigravity)
@@ -79,4 +81,5 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
 - **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
 - **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
 - **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
+- **`Runtime.ProgrammaticExec`:** When effective `STG_EXEC_MODE != "direct-tools"`, prefer any configured `stg` MCP server tools (`stg_project_state`, `stg_discover_stack`, `stg_queue_ops`, `stg_check_gate`, `stg_verify_layers`, `stg_parse_report`, `stg_mutation_batch`), or execute the plugin's bundled self-contained runner `node "<plugin-root>/runtime/stg-exec.mjs" <operation> --input '<json>'`. If unavailable or `STG_EXEC_MODE="direct-tools"`, fall back cleanly to native Antigravity file and terminal tools.
 - **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).

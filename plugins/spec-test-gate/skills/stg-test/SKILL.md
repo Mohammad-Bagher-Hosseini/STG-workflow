@@ -10,7 +10,7 @@ Follow the core `spec-test-gate` workflow rules and the phase instructions below
 
 # Phase: Test Staging (`/stg-test` — Phase 2)
 
-Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `.agents/stg/<slug>/task_queue.md` using the `orchestrator` + isolated `test-author` architecture, respecting per-layer configs (`.agents/stg/layers/l*.env`) and effective verification timing (`end-of-phase` vs `per-task`).
+Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `.agents/stg/<slug>/task_queue.md` using the `orchestrator` + isolated `test-author` architecture, respecting per-layer configs (`.agents/stg/layers/l*.env`), `Runtime.ProgrammaticExec`, and effective verification timing (`end-of-phase` vs `per-task`).
 
 ## Syntax
 
@@ -20,11 +20,11 @@ Stage failing behavioral Red tests (and minimal empty stubs only) for tasks in `
 
 ## Argument Contract & Scope Lock
 
-- Resolve the epic queue file first:
+- Prefer `Runtime.ProgrammaticExec` (`stg_project_state` inspect + `stg_queue_ops` `list_epics` / `next_pending`) when available and effective `STG_EXEC_MODE != "direct-tools"` to resolve config and epic state in minimal turns:
   - If `--epic <slug>` is given, use `.agents/stg/<slug>/task_queue.md`.
   - If omitted and exactly one `.agents/stg/*/task_queue.md` exists, use it.
   - If several exist, ask the user which epic via `UI.AskInteractive` (or text) and HALT.
-- Read `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, and `.agents/stg/test-rules.md`, resolving any omitted override-only keys from the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) and `core/manifest.json` `defaults`.
+- Resolve effective config from `.agents/stg/stack.env`, active `.agents/stg/layers/l*.env` files, `.agents/stg/test-rules.md`, active `STG_MODE` preset/profile, and `core/manifest.json` `defaults`.
 - Determine effective review mode:
   - `--no-review` flag -> `no-review` mode.
   - Otherwise inherit effective `STG_REVIEW_MODE` (default `gated`).
@@ -56,28 +56,23 @@ Check effective `STG_SUBAGENT_MODE` (`auto`, `force-subagent`, `fresh-session`) 
 The current session acts strictly as **`orchestrator`** (it MUST NOT write test files or source files directly):
 
 1. **Per-Task Staging Loop:** For the target task `T-[N]`:
-   - Extract ONLY `T-[N]`'s `Summary`, `Test Author Prompt`, effective active layer configs (from `.agents/stg/layers/l*.env` + manifest defaults), and matching sections of `.agents/stg/test-rules.md`. Do NOT pass other tasks' prompts or Phase 0 chat history.
+   - Extract ONLY `T-[N]`'s isolated payload via `Runtime.ProgrammaticExec` (`stg_queue_ops` with `op: "extract_task"`, `role: "test-author"`) when available — or read ONLY `T-[N]`'s `Summary`, `Test Author Prompt`, effective active layer configs, and matching sections of `.agents/stg/test-rules.md`. Do NOT pass other tasks' prompts or Phase 0 chat history.
    - Tell the subagent explicitly which active layers are `per-task` (verify immediately) and which are `end-of-phase` (skip intermediate build/test execution).
    - Spawn an isolated **`test-author`** subagent via `Runtime.SpawnSubagent` for ONLY `T-[N]` and record its `subagent_id` plus staged test/stub file paths.
-   - Update `T-[N]`'s row in `.agents/stg/<slug>/task_queue.md`:
+   - Update `T-[N]`'s row and `Staged Test Files` atomically via `stg_queue_ops` (`op: "update_status"`) or direct edit in `.agents/stg/<slug>/task_queue.md`:
      - Layers verified `per-task` as pure behavioral Red -> mark `Red`.
      - Layers using `end-of-phase` timing -> mark `Staged` (never mark `Red` before actual test execution).
    - **Gate Decision After Task `T-[N]`:**
-     - **Gated Mode:** If more pending tasks remain (or `T-[N]` is not the final task), **CRITICAL HALT** — report `T-[N]`'s staged files and layer statuses (`Red` or `Staged`) and wait for user review before continuing to `T-[N+1]`. Once the final task in the queue is staged (and approved if gated), proceed directly to Step 2 (**End-of-Phase Verification**).
+     - **Gated Mode:** If more pending tasks remain (or `T-[N]` is not the final task), **CRITICAL HALT** — report `T-[N]`'s staged files and layer statuses (`Red` or `Staged`) and wait for user review before continuing to `T-[N+1]`. Once the final task in the queue is staged, report its staged files and **HALT** for user review/approval first, then proceed directly to Step 2 (**End-of-Phase Verification**).
      - **No-Review Mode:** Immediately spawn a brand-new isolated `test-author` subagent for `T-[N+1]` until every task in the queue has been staged, then proceed to Step 2.
 2. **End-of-Phase Verification (for all active layers with effective timing `end-of-phase`):**
-   - Run `BUILD_CHECK_CMD` (if configured) once to confirm all staged tests and stubs compile cleanly.
-   - For each active `end-of-phase` layer (`L1`, `L2`, `L3`):
-     - Honor effective `L*_ENV_LIFECYCLE` (`per-run` runs `L*_ENV_UP_CMD` -> `L*_HEALTHCHECK_CMD` -> `L*_PREPARE_CMD` once; `manual` skips auto up/down).
-     - Execute according to effective `L*_REPORT_MODE`:
-       - `terminal-auto`: run `L*_EXEC_PREFIX` + `L*_CMD` and read stdout/stderr + exit code.
-       - `terminal-manual`: print the exact command(s), **HALT**, and wait for the user to run them and paste the terminal output back.
-       - `file`: run the command and read the report written to `L*_REPORT_DIR`.
-     - Run `L*_ENV_DOWN_CMD` once (if configured and effective `L*_ENV_LIFECYCLE="per-run"`).
+   - Prefer a single `Runtime.ProgrammaticExec` call (`stg_verify_layers` with `phase: "red"`, `timingFilter: "end-of-phase"`) to execute `BUILD_CHECK_CMD` and each `end-of-phase` layer inside a guaranteed `try/finally` lifecycle with secret redaction, failure classification, and automatic failure-to-task mapping.
+   - Fallback (when `Runtime.ProgrammaticExec` is unavailable or `STG_EXEC_MODE="direct-tools"`): run `BUILD_CHECK_CMD` once, then for each active `end-of-phase` layer honor effective `L*_ENV_LIFECYCLE` (`ENV_UP` -> `HEALTHCHECK` -> `PREPARE` -> test -> `ENV_DOWN`) and effective `L*_REPORT_MODE` (`terminal-auto`, `terminal-manual`, or `file`).
+   - If any layer uses `terminal-manual` (reported in `manualRequired`), print the exact command(s), **HALT**, and pass the pasted output to `stg_parse_report` (or inspect directly).
    - **Verify Pure Behavioral Red:**
-     - Every staged task's tests must fail on **behavioral assertions** — NOT compile errors, missing imports, or external-service network/DNS/5xx/rate-limit errors (when `L3_EXTERNAL_DEPS` is `live` or `mixed`), and NOT pass unexpectedly due to stub logic.
-     - If any task fails to reach pure behavioral Red: map the exact error/file to its owner `T-[N]` and resume `T-[N]`'s recorded worker via **`Runtime.ResumeSubagent`** with the error report (or dispatch a focused Fix worker if Resume is unavailable). Re-run verification. Apply a **2-strike Circuit Breaker HALT** per task if it still fails.
-   - Transition every verified task's active layers from `Staged` -> **`Red`** in `.agents/stg/<slug>/task_queue.md`.
+     - Every staged task's tests must fail on **behavioral assertions** (`behavioral_red`) — NOT compile errors, missing imports, or external-service network/DNS/5xx/rate-limit errors (when `L3_EXTERNAL_DEPS` is `live` or `mixed`), and NOT pass unexpectedly due to stub logic.
+     - If any task fails to reach pure behavioral Red: map the exact error/file to its owner `T-[N]` (using `mappedTasks` when available) and resume `T-[N]`'s recorded worker via **`Runtime.ResumeSubagent`** with the compact error excerpt (or dispatch a focused Fix worker if Resume is unavailable). Re-run verification. Apply a **2-strike Circuit Breaker HALT** per task if it still fails.
+   - Transition every verified task's active layers from `Staged` -> **`Red`** via `stg_queue_ops` (`update_status`) or direct edit in `.agents/stg/<slug>/task_queue.md`.
    - Print the full per-task Red summary and **HALT** (handing off to `/stg-implement --epic <slug>` — never jumping into implementation automatically).
 
 ### Path B — Fresh-Session Fallback (`Runtime.SpawnSubagent` unavailable or `STG_SUBAGENT_MODE="fresh-session"`)
@@ -93,4 +88,5 @@ To prevent context bias when subagents cannot be spawned:
 - **`UI.AskInteractive`:** Use Google Antigravity's native interactive prompt / confirmation UI when available (phrased in the user's active conversation language without unexplained jargon) to present `QUESTION [N]` items and linked `SUGGESTION [N.M]` options. When unavailable, fall back to the exact numbered Markdown format (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`).
 - **`Runtime.SpawnSubagent`:** Dispatch an isolated Antigravity subagent (`test-author`, `implementer`, or `auditor`) with ONLY that task's isolated prompt from Section 3 of `.agents/stg/<slug>/task_queue.md`, effective active `.agents/stg/layers/l*.env` configs, and matching `.agents/stg/test-rules.md` sections. Record its worker ID when returned. If subagents are unavailable or `STG_SUBAGENT_MODE="fresh-session"`, emit a copy-ready Fresh-Session Handoff Card for a new session.
 - **`Runtime.ResumeSubagent`:** Resume the recorded Antigravity worker for `T-[N]` with ONLY the targeted end-of-phase failure report when supported; otherwise spawn a focused single-task Fix worker (or emit a targeted Fix Handoff Card) carrying ONLY `T-[N]`'s prompt, diff, and exact error output.
+- **`Runtime.ProgrammaticExec`:** When effective `STG_EXEC_MODE != "direct-tools"`, prefer any configured `stg` MCP server tools (`stg_project_state`, `stg_discover_stack`, `stg_queue_ops`, `stg_check_gate`, `stg_verify_layers`, `stg_parse_report`, `stg_mutation_batch`), or execute the plugin's bundled self-contained runner `node "<plugin-root>/runtime/stg-exec.mjs" <operation> --input '<json>'`. If unavailable or `STG_EXEC_MODE="direct-tools"`, fall back cleanly to native Antigravity file and terminal tools.
 - **`Command.Register`:** Phase skills under `plugins/spec-test-gate/skills/<name>/SKILL.md` inherit their canonical names, descriptions, and argument hints directly from `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
