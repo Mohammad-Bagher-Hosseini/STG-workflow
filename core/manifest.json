@@ -1,9 +1,9 @@
 {
   "name": "spec-test-gate",
   "displayName": "Spec-Test-Gate",
-  "version": "2.2.1",
+  "version": "2.3.0-beta.1",
   "schemaVersion": 2,
-  "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with /stg-config and /stg-info, isolated subagent orchestration, and mutation audit.",
+  "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with /stg-config and /stg-info, Programmatic Tool Calling (PTC) engine, isolated subagent orchestration, and mutation audit.",
   "author": {
     "name": "STG-workflow"
   },
@@ -27,7 +27,9 @@
       "STG_MODE": "standard",
       "STG_REVIEW_MODE": "gated",
       "STG_VERIFY_TIMING": "end-of-phase",
-      "STG_SUBAGENT_MODE": "auto"
+      "STG_SUBAGENT_MODE": "auto",
+      "STG_EXEC_MODE": "auto",
+      "STG_CMD_TIMEOUT_MS": "120000"
     },
     "layers": {
       "L1": {
@@ -61,6 +63,7 @@
     "UI.AskInteractive",
     "Runtime.SpawnSubagent",
     "Runtime.ResumeSubagent",
+    "Runtime.ProgrammaticExec",
     "Command.Register"
   ],
   "layers": {
@@ -119,7 +122,7 @@
       "description": "Quickstart setup (auto-detect + minimal override-only config), --advanced full setup, --check diagnostics, or --migrate.",
       "argumentHint": "[--advanced | --check | --migrate | --force]",
       "phaseFile": "phases/init.md",
-      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using ONLY the host harness's native file tools and UI.AskInteractive (zero terminal required, always in the user's active conversation language). Default to the 2-step Quickstart path (auto-discover project commands, pick a rigor preset in plain language with reference to README.md / docs/configuration.md / /stg-info, confirm detected commands, write minimal override-only .env files inheriting defaults from core/manifest.json / workflow.md Section 5). Support --advanced for granular setup, --check for read-only diagnostics + plain-language summary + /stg-config and /stg-info tips, --migrate for non-destructive migration + interactive preset drift resolution, and --force to overwrite. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
+      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using Runtime.ProgrammaticExec when available (falling back to native file tools) and UI.AskInteractive (zero terminal required for the user, always in the user's active conversation language). Default to the 2-step Quickstart path (auto-discover project commands via stg_discover_stack, pick a rigor preset in plain language with reference to README.md / docs/configuration.md / /stg-info, confirm detected commands, write minimal override-only .env files inheriting defaults from core/manifest.json / workflow.md Section 5). Support --advanced for granular setup, --check for read-only diagnostics via stg_project_state + plain-language summary + /stg-config and /stg-info tips, --migrate for non-destructive migration + interactive preset drift resolution, and --force to overwrite. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
     },
     {
       "id": "config",
@@ -127,7 +130,7 @@
       "description": "Change any STG behavior in plain language without memorizing or manually editing .env keys.",
       "argumentHint": "[describe what to change in plain language]",
       "phaseFile": "phases/config.md",
-      "kickoff": "Follow Phase: config from the spec-test-gate core bundle in the user's active conversation language. Read effective config (.agents/stg/stack.env + layers/l*.env + inherited defaults from core/manifest.json), translate the user's plain-language request into the exact minimal override key(s), preview the target file diff and behavioral effect via UI.AskInteractive, and apply ONLY the confirmed override(s) cleanly."
+      "kickoff": "Follow Phase: config from the spec-test-gate core bundle in the user's active conversation language. Read effective config via Runtime.ProgrammaticExec (stg_project_state inspect, or native file tools fallback), translate the user's plain-language request into the exact minimal override key(s), preview the target file diff and behavioral effect via UI.AskInteractive (using dryRun when available), and apply ONLY the confirmed override(s) cleanly."
     },
     {
       "id": "info",
@@ -135,7 +138,7 @@
       "description": "Ask questions about STG workflow concepts, rules, modes, or current project status (read-only).",
       "argumentHint": "[question about STG or current project status]",
       "phaseFile": "phases/info.md",
-      "kickoff": "Follow Phase: info from the spec-test-gate core bundle strictly READ-ONLY in the user's active conversation language. Silently inspect .agents/stg/ (if present in the target project) to understand effective config and active epic progress, then answer the user's question clearly without jargon (or provide a concise 5-step STG orientation + current project status and next step if no question was passed). Never modify any file."
+      "kickoff": "Follow Phase: info from the spec-test-gate core bundle strictly READ-ONLY in the user's active conversation language. Silently inspect .agents/stg/ via Runtime.ProgrammaticExec (stg_project_state inspect, or native file tools fallback) to understand effective config and active epic progress, then answer the user's question clearly without jargon (or provide a concise 5-step STG orientation + current project status and next step if no question was passed). Never modify any file."
     },
     {
       "id": "mode",
@@ -159,7 +162,7 @@
       "description": "Stage failing Red tests for active layers (L1 Unit, L2 Integration, L3 System/Acceptance) via isolated test-author subagents with configurable review and verification timing.",
       "argumentHint": "[T-01] [--epic slug] [--no-review]",
       "phaseFile": "phases/test.md",
-      "kickoff": "Follow Phase: test (Phase 2) from the spec-test-gate core bundle. Load effective config from .agents/stg/stack.env, active .agents/stg/layers/l*.env (inheriting omitted defaults from core/manifest.json), and relevant sections of .agents/stg/test-rules.md. Enforce Single-Task Scope Lock in gated mode. Respect effective verification timing (STG_VERIFY_TIMING with per-layer L*_VERIFY_TIMING override): in end-of-phase timing mark tasks Staged without intermediate builds/tests and verify all active layers once at phase end using each layer's L*_REPORT_MODE, routing failures back via Runtime.ResumeSubagent."
+      "kickoff": "Follow Phase: test (Phase 2) from the spec-test-gate core bundle. Use Runtime.ProgrammaticExec when available (stg_project_state, stg_queue_ops, stg_verify_layers) to resolve effective config, extract isolated single-task payloads, execute layer lifecycles with filtered failure reports, and update task rows atomically (falling back to native tools when unavailable or when STG_EXEC_MODE=direct-tools). Enforce Single-Task Scope Lock in gated mode and route end-of-phase failures back via Runtime.ResumeSubagent."
     },
     {
       "id": "implement",
@@ -167,7 +170,7 @@
       "description": "Implement Red tasks to Green via isolated implementer subagents with configurable review mode, end-of-phase or per-task verification, and targeted failure routing.",
       "argumentHint": "[--epic slug] [--no-review]",
       "phaseFile": "phases/implement.md",
-      "kickoff": "Follow Phase: implement (Phase 3) from the spec-test-gate core bundle. FIRST enforce Active-Layers-Red Gate (no bypass): refuse any task missing Red in any active STG_TEST_LAYERS layer. Load effective config from .agents/stg/stack.env, active .agents/stg/layers/l*.env (inheriting omitted defaults from core/manifest.json), and test-rules.md. Spawn isolated implementer subagents per task; respect effective verification timing (end-of-phase vs per-task), execute layer lifecycle and L*_REPORT_MODE cleanly, route any compile or test failures back to the responsible task's subagent via Runtime.ResumeSubagent, keep test files frozen and changes uncommitted."
+      "kickoff": "Follow Phase: implement (Phase 3) from the spec-test-gate core bundle. FIRST enforce Active-Layers-Red Gate (no bypass) via Runtime.ProgrammaticExec (stg_check_gate active_layers_red, or direct inspection fallback): refuse any task missing Red in any active STG_TEST_LAYERS layer. Extract isolated per-task payloads via stg_queue_ops, spawn isolated implementer subagents, verify frozen_tests and comment_policy gates after each task, run verification via stg_verify_layers, route failures via Runtime.ResumeSubagent, and keep changes uncommitted."
     },
     {
       "id": "audit",
@@ -175,7 +178,7 @@
       "description": "Run mutation audit and final All-Green verification across active test layers (respecting L3_ALLOW_MUTATION_AUDIT and L*_REPORT_MODE).",
       "argumentHint": "[--epic slug]",
       "phaseFile": "phases/audit.md",
-      "kickoff": "Follow Phase: audit (Phase 4) from the spec-test-gate core bundle using the auditor agent contract: respect effective L3_ALLOW_MUTATION_AUDIT from .agents/stg/layers/l3.env (default true), inject controlled temporary mutations (or run MUTATION_CMD), verify active test layers fail on faults and flag mirage tests, cleanly revert, and report final All-Green status per active layer."
+      "kickoff": "Follow Phase: audit (Phase 4) from the spec-test-gate core bundle using the auditor agent contract: respect effective L3_ALLOW_MUTATION_AUDIT from .agents/stg/layers/l3.env (default true), run controlled temporary mutations via Runtime.ProgrammaticExec (stg_mutation_batch with byte-exact working-tree snapshot restoration so uncommitted Phase 3 edits are never lost, or safe manual backup/restore fallback), flag mirage tests, and report final All-Green status per active layer."
     },
     {
       "id": "clean",
@@ -190,7 +193,7 @@
     {
       "id": "orchestrator",
       "file": "agents/orchestrator.md",
-      "description": "Lightweight workflow coordinator that enforces gates, manages layer lifecycles, tracks per-task subagent IDs, executes end-of-phase or per-task verification, and routes failures via Runtime.ResumeSubagent without writing code directly."
+      "description": "Lightweight workflow coordinator that enforces gates, manages layer lifecycles via Runtime.ProgrammaticExec, tracks per-task subagent IDs, executes end-of-phase or per-task verification, and routes failures via Runtime.ResumeSubagent without writing code directly."
     },
     {
       "id": "spec-reviewer",
@@ -200,7 +203,7 @@
     {
       "id": "test-author",
       "file": "agents/test-author.md",
-      "description": "Isolated TDD test author (Phase 2 worker). Receives ONLY one task's prompt plus active layer configs/rules, writes failing tests for active layers plus minimal empty stubs, and writes zero production logic."
+      "description": "Isolated TDD test author (Phase 2 worker). Receives ONLY one task's prompt plus active layer configs/rules, writes failing tests for active layers plus minimal empty stubs, verifies pure behavioral Red, and writes zero production logic."
     },
     {
       "id": "implementer",
@@ -210,7 +213,7 @@
     {
       "id": "auditor",
       "file": "agents/auditor.md",
-      "description": "Adversarial quality auditor (Phase 4). Mutation-tests core invariants across active test layers respecting L3_ALLOW_MUTATION_AUDIT, flags mirage tests, restores clean code, and verifies final All-Green."
+      "description": "Adversarial quality auditor (Phase 4). Mutation-tests core invariants across active test layers via Runtime.ProgrammaticExec respecting L3_ALLOW_MUTATION_AUDIT, flags mirage tests, preserves uncommitted Phase 3 code, and verifies final All-Green."
     }
   ],
   "templates": [

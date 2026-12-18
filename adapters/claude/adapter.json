@@ -5,6 +5,8 @@
   "capabilitiesFile": "capabilities.md",
   "outputDir": "../../plugins/spec-test-gate",
   "manifestOut": ".claude-plugin/plugin.json",
+  "mcpOut": ".mcp.json",
+  "runtimeDir": "runtime",
   "commandDir": "commands",
   "agentDir": "agents",
   "skillOut": "skills/spec-test-gate/SKILL.md"
