@@ -197,6 +197,46 @@ npm run sync:check
 
 **Publishing to npm (DSH Auto-Updates):** Publishing a GitHub Release (e.g. tag `v2.2.2` matching `package.json` and `core/manifest.json`) automatically triggers `.github/workflows/publish.yml` to verify adapter sync, syntax, and version alignment before publishing `dsh-spec-test-gate` to npm with provenance.
 
+---
+
+## How to Contribute
+
+Contributions — bug fixes, adapter improvements, documentation polish, and workflow enhancements — are welcome!
+
+### 1. Branching & Pull Request Flow
+
+- Always branch off **`beta`** (never commit directly to `main`):
+  ```bash
+  git fetch origin
+  git checkout -b fix/short-description origin/beta
+  ```
+- Open your Pull Request targeting **`beta`**. Releases are promoted from `beta` into `main` via PR after GitHub Actions checks pass.
+
+### 2. Editing Rules & Single Source of Truth
+
+- Edit canonical workflow definitions under `core/`, platform bindings under `adapters/`, or runtime/CLI code in `lib/index.js`, `bin/stg.mjs`, and `scripts/sync-adapters.mjs`.
+- **Never hand-edit generated files under `plugins/spec-test-gate/`.** Run `npm run sync` to regenerate them from `core/` + `adapters/` + `assets/`.
+- **Comment style:** Write all code comments in English on standalone lines above or below the code (no trailing inline comments).
+- **Scope guard:** Never run `/stg-init` or commit `.agents/stg/` project state inside the `STG-workflow` repository itself.
+
+### 3. Local Verification Before Opening a PR
+
+Run the same checks enforced by GitHub Actions (`.github/workflows/sync-check.yml`):
+
+```bash
+npm run sync
+npm run sync:check
+node --check lib/index.js && node --check bin/stg.mjs && node --check scripts/sync-adapters.mjs
+npm pack --dry-run
+```
+
+### 4. Version Bumps (Maintainers)
+
+- For releases, bump the SemVer version across `core/manifest.json`, `package.json`, `.claude-plugin/marketplace.json`, and `core/phases/init.md`, run `npm run sync`, and verify `npm run sync:check`.
+- Merge `beta` → `main` once `Verify adapter sync & packaging` is green (keep the `beta` branch intact), then publish a matching GitHub Release tag (e.g. `v2.2.3`) to trigger `.github/workflows/publish.yml`.
+
+---
+
 ## License
 
 MIT
