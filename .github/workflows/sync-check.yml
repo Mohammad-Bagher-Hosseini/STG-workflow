@@ -1,0 +1,50 @@
+# Runs adapter sync, JS syntax, and package integrity checks on pushes to main and PRs targeting main.
+name: Adapter Sync Check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Restricts GITHUB_TOKEN to read-only repository access.
+permissions:
+  contents: read
+
+# Cancels superseded runs on pull request branches without interrupting main pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  sync-check:
+    name: Verify adapter sync & packaging
+    runs-on: ubuntu-latest
+    steps:
+      # Checks out the repository at the triggering commit.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Sets up Node.js matching package.json engines (>=18).
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Verifies generated Claude Code / Antigravity adapters, icons, and orphan paths.
+      - name: Check adapter sync
+        run: npm run sync:check
+
+      # Validates JavaScript syntax for each entry script independently.
+      - name: Check script syntax
+        run: |
+          node --check scripts/sync-adapters.mjs
+          node --check bin/stg.mjs
+          node --check lib/index.js
+
+      # Verifies package.json files/exports bundle cleanly for npm / DeepSeek Harness distribution.
+      - name: Dry-run package tarball
+        run: npm pack --dry-run
