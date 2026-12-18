@@ -36,7 +36,7 @@ STG separates **test level** from **protocol or tooling** so the workflow fits b
      - `.agents/stg/reports/{l1,l2,l3}/` — file-based test reports (gitignored via an idempotent managed block in `.gitignore`).
      - `.agents/stg/.stg-manifest.json` — installed version, schema version, and user-owned file inventory for idempotent checks and future upgrades.
      - `.agents/stg/<epic-slug>/task_queue.md` — epic spec, active mode snapshot, task table, and per-task summaries + isolated prompts.
-   - **Override-Only Inheritance:** Any key omitted from `.agents/stg/stack.env` or `.agents/stg/layers/l*.env` automatically inherits its effective value from the active `STG_MODE` preset (or custom profile in `.agents/stg/modes/<STG_MODE>.env`) and `core/manifest.json` `defaults`. Full-key `.env` files from earlier v2.1 setups remain 100% compatible (explicit keys simply override defaults).
+   - **Override-Only Inheritance:** Any key omitted from `.agents/stg/stack.env` or `.agents/stg/layers/l*.env` automatically inherits its effective value from the active `STG_MODE` preset (or custom profile in `.agents/stg/modes/<STG_MODE>.env`) and the canonical defaults in Section 5 below (mirrored from `core/manifest.json` `defaults`, so installed plugins never need to read `core/manifest.json` from the target project). Full-key `.env` files from earlier v2.1 setups remain 100% compatible (explicit keys simply override defaults).
    - Users can adjust any behavioral setting anytime in plain language via **`/stg-config`** without editing `.env` files by hand, and ask any question about STG rules or current project status (read-only) via **`/stg-info`**.
    - NEVER copy plugin files into the project, NEVER create a top-level `templates/` folder in the project, and NEVER modify `AGENTS.md`.
    - Scope guard: ALWAYS operate inside the TARGET project repository, never inside the `STG-workflow` plugin repo itself.
@@ -91,3 +91,24 @@ Modes control task granularity, active layers, verification timing, and test mul
 - **Custom Named Profiles:** User-defined profiles live in `.agents/stg/modes/<name>.env` (kebab-case, excluding reserved names) and may also override `STG_REVIEW_MODE`, `L3_EXTERNAL_DEPS`, and `L3_ALLOW_MUTATION_AUDIT` when activated via `/stg-mode`.
 - **Preset Drift Detection (No Silent Overwrites):** Whenever `STG_MODE` in `.agents/stg/stack.env` matches a built-in preset (`lite`, `standard`, or `full`), `/stg-init --check` and `/stg-init --migrate` compare any **explicitly set** mode keys in `stack.env` against the active plugin's preset table (omitted keys inherit automatically with zero drift). If a plugin update changed that preset's defaults (or the user edited keys manually), STG flags the drift and asks via `UI.AskInteractive` whether to inherit/sync to the updated preset or keep existing values as `custom` / a named profile.
 - **SemVer Release Discipline:** Any change in `core/` (including preset values, defaults, or rules) MUST bump `version` in `core/manifest.json` and `package.json` and run `npm run sync` so host plugin caches detect and deliver the update cleanly.
+
+## 5. Inherited Override-Only Defaults (Mirrored from `core/manifest.json`)
+
+Use these canonical defaults whenever a key is omitted from `.agents/stg/stack.env` or `.agents/stg/layers/l*.env` (effective precedence: **Base Defaults below -> Active `STG_MODE` Preset or `.agents/stg/modes/<name>.env` -> Explicit Project `.env` Overrides**):
+
+### Global Defaults (`.agents/stg/stack.env`)
+
+| Key | Default |
+| :--- | :--- |
+| `STG_MODE` | `standard` |
+| `STG_REVIEW_MODE` | `gated` |
+| `STG_VERIFY_TIMING` | `end-of-phase` |
+| `STG_SUBAGENT_MODE` | `auto` |
+
+### Per-Layer Defaults (`.agents/stg/layers/{l1,l2,l3}.env`)
+
+| Layer | `L*_SCOPE` | `L*_RUNTIME` | `L*_ENV_LIFECYCLE` | `L*_REPORT_MODE` | `L*_REPORT_DIR` | `L*_VERIFY_TIMING` | Extra Defaults |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `L1` | `Pure domain and service logic in isolation (in-memory, mocked ports)` | `local` | — | `terminal-auto` | `.agents/stg/reports/l1` | `inherit` | — |
+| `L2` | `Module and adapter integration against real test DB/broker (in-process or local stack)` | `in-process` | `per-run` | `terminal-auto` | `.agents/stg/reports/l2` | `inherit` | — |
+| `L3` | `Black-box full-system journeys via public entrypoints against running application` | `docker` | `per-run` | `terminal-auto` | `.agents/stg/reports/l3` | `inherit` | `L3_EXTERNAL_DEPS="mocked"`, `L3_ALLOW_MUTATION_AUDIT="true"` |

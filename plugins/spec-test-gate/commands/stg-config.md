@@ -28,7 +28,7 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
 
 1. **Precondition & Effective State Resolution:**
    - Verify `.agents/stg/stack.env` exists. If not, **HALT** and tell the user to run `/stg-init` first.
-   - Read `.agents/stg/stack.env` and existing `.agents/stg/layers/l*.env` files, then merge them over `core/manifest.json` `defaults` and the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) to understand the exact current effective behavior.
+   - Read `.agents/stg/stack.env` and existing `.agents/stg/layers/l*.env` files, then merge them over `core/manifest.json` `defaults` (mirrored in `workflow.md` Section 5) and the active `STG_MODE` preset (or `.agents/stg/modes/<STG_MODE>.env`) to understand the exact current effective behavior.
 2. **Collect Intent (when invoked with no arguments):**
    - If the user passed a plain-language request after `/stg-config`, go straight to Step 3.
    - If invoked with no arguments:
@@ -40,7 +40,7 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
    - **Global workflow behavior (`.agents/stg/stack.env`):**
      - Review pauses between tasks -> `STG_REVIEW_MODE` (`gated` | `no-review`)
      - Global test/build verification timing -> `STG_VERIFY_TIMING` (`end-of-phase` | `per-task`)
-     - Rigor preset switch -> `STG_MODE` (`lite` | `standard` | `full` | `<custom-profile>`)
+     - Rigor preset switch -> `STG_MODE` (`lite` | `standard` | `full` | `<custom-profile>`, following `/stg-mode`'s Override-Only Clean Switch so stale mode keys are removed from `stack.env`)
      - Active test layers -> `STG_TEST_LAYERS` (subset of `L1,L2,L3`)
      - Test scenario breadth -> `STG_QUADRANTS` (subset of `Q1,Q2,Q3,Q4`)
      - Task sizing -> `STG_TASK_GRANULARITY` (`coarse` | `balanced` | `atomic`)
@@ -57,7 +57,10 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
    **Smart Rules During Translation:**
    - **Ambiguity Guard:** If a request could reasonably map to more than one setting (e.g., "run tests faster" could mean `STG_VERIFY_TIMING="end-of-phase"` or switching to `lite`), ask one concise plain-language clarifying question via `UI.AskInteractive` before proposing edits.
    - **Clean Reset-to-Default:** If the user asks to revert a setting back to default (or sets a value identical to the inherited preset/manifest default), propose **removing** that redundant override line from the `.env` file so the file stays minimal and inherits cleanly.
-   - **Preset Override Awareness:** If the requested change modifies a preset-controlled key (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`) while `STG_MODE` is a built-in preset, transparently note that this overrides the preset default and optionally offer to either keep it as a local override, set `STG_MODE="custom"`, or save it as a reusable named profile via `/stg-mode create <name>`.
+   - **Preset Override Awareness (`DRIFT` Prevention):** If the requested change modifies a preset-controlled key (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_VERIFY_TIMING`, `STG_AUDIT_REQUIRED`) while `STG_MODE` is a built-in preset (`lite`, `standard`, or `full`), transparently note that keeping `STG_MODE` on a built-in preset with an explicit overriding key will be flagged as **`DRIFT`** by `/stg-init --check` and `stg doctor`. Offer three clear options via `UI.AskInteractive`:
+     1. Switch to `STG_MODE="custom"` *(recommended for project-local overrides — zero `DRIFT`)* and materialize the active preset's other required mode keys (`STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_TASK_GRANULARITY`, `STG_AUDIT_REQUIRED`, plus non-default `STG_VERIFY_TIMING`) into `.agents/stg/stack.env` so nothing is lost when leaving the preset.
+     2. Save as a reusable named profile via `/stg-mode create <name>` and set `STG_MODE="<name>"` (inherits cleanly from `.agents/stg/modes/<name>.env` with zero `DRIFT`).
+     3. Keep `STG_MODE` on the built-in preset as an explicit local override (acknowledging that `/stg-init --check` will report `DRIFT` until reset or converted).
    - **Newly Enabled Layer Check:** If the request activates a test layer (e.g., adding `L2` or `L3`) whose `.agents/stg/layers/l<N>.env` does not exist or lacks `L<N>_CMD`, inspect the project for a suggested command and collect the required `L<N>_CMD` before writing.
 
 4. **Transparent Preview & Confirmation Gate (`UI.AskInteractive`):**
@@ -68,7 +71,7 @@ Adjust any STG workflow behavior in plain language — in whatever language the 
    - Ask for confirmation via `UI.AskInteractive` (Apply / Adjust / Cancel) and **HALT** until confirmed.
 5. **Apply & Confirm:**
    - Edit ONLY the targeted key(s) in the target `.env` file(s), preserving the Override-Only header comments and all unrelated user keys.
-   - Confirm what was updated, remind the user that existing `.agents/stg/<slug>/task_queue.md` epics keep their snapshotted mode unless updated, and reference `docs/configuration.md` if they ever want the full option catalog.
+   - Confirm what was updated, remind the user that existing `.agents/stg/<slug>/task_queue.md` epics keep their snapshotted mode unless updated, and reference `/stg-info` or `docs/configuration.md` if they ever want the full option catalog.
 
 ## Platform Capability Binding (Claude Code)
 
