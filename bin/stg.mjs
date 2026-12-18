@@ -11,6 +11,7 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = resolve(SCRIPT_DIR, "..");
 const CORE_DIR = resolve(PKG_ROOT, "core");
 const REPO_SLUG = "Mohammad-Bagher-Hosseini/STG-workflow";
+const NPM_PACKAGE_NAME = "dsh-spec-test-gate";
 const MARKETPLACE_NAME = "spec-test-gate-marketplace";
 const CLAUDE_PLUGIN_KEY = `spec-test-gate@${MARKETPLACE_NAME}`;
 const GITIGNORE_START = "# >>> STG-WORKFLOW MANAGED START";
@@ -588,23 +589,30 @@ function manageHost(host, action, options) {
       };
     }
 
-    const args = ["plugin", "--profile", profile, "add", `github:${REPO_SLUG}`];
+    const npmArgs = ["plugin", "--profile", profile, "add", NPM_PACKAGE_NAME];
+    const gitArgs = ["plugin", "--profile", profile, "add", `github:${REPO_SLUG}`];
     if (checkOnly) {
-      return { host, status: "dry-run", detail: `dsh ${args.join(" ")}` };
+      return { host, status: "dry-run", detail: `dsh ${npmArgs.join(" ")}` };
     }
 
-    const r = runCommand("dsh", args);
+    // Prefers the npm registry package so DSH enables automatic version checks and 1-click updates.
+    let chosenSource = NPM_PACKAGE_NAME;
+    let r = runCommand("dsh", npmArgs);
+    if (!r.ok) {
+      chosenSource = `github:${REPO_SLUG}`;
+      r = runCommand("dsh", gitArgs);
+    }
     if (!r.ok) {
       return {
         host,
         status: "error",
-        detail: `dsh ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`
+        detail: `dsh ${gitArgs.join(" ")} failed: ${(r.stderr || r.stdout).trim()}`
       };
     }
     return {
       host,
       status: isInstalled ? "updated" : "installed",
-      detail: `profile '${profile}' (github:${REPO_SLUG})`
+      detail: `profile '${profile}' (${chosenSource})`
     };
   }
 

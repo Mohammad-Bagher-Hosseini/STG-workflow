@@ -50,6 +50,13 @@
     "type": "git",
     "url": "git+https://github.com/Mohammad-Bagher-Hosseini/STG-workflow.git"
   },
+  "homepage": "https://github.com/Mohammad-Bagher-Hosseini/STG-workflow#readme",
+  "bugs": {
+    "url": "https://github.com/Mohammad-Bagher-Hosseini/STG-workflow/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
   },
