@@ -1,7 +1,7 @@
 {
   "name": "spec-test-gate",
   "displayName": "Spec-Test-Gate",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "schemaVersion": 2,
   "description": "User-owned spec, split L1 Unit / L2 Integration / L3 System-Acceptance test layers, Quickstart override-only config with /stg-config and /stg-info, isolated subagent orchestration, and mutation audit.",
   "author": {
