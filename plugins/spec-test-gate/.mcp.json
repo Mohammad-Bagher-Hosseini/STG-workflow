@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "stg": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/runtime/stg-mcp.mjs"
+      ]
+    }
+  }
+}
