@@ -119,7 +119,7 @@
       "description": "Quickstart setup (auto-detect + minimal override-only config), --advanced full setup, --check diagnostics, or --migrate.",
       "argumentHint": "[--advanced | --check | --migrate | --force]",
       "phaseFile": "phases/init.md",
-      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using ONLY the host harness's native file tools and UI.AskInteractive (zero terminal required, always in the user's active conversation language). Default to the 2-step Quickstart path (auto-discover project commands, pick a rigor preset in plain language with reference to README.md / docs/configuration.md, confirm detected commands, write minimal override-only .env files inheriting defaults from core/manifest.json). Support --advanced for granular setup, --check for read-only diagnostics + plain-language summary + /stg-config tip, --migrate for non-destructive migration + interactive preset drift resolution, and --force to overwrite. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
+      "kickoff": "Follow Phase: init from the spec-test-gate core bundle using ONLY the host harness's native file tools and UI.AskInteractive (zero terminal required, always in the user's active conversation language). Default to the 2-step Quickstart path (auto-discover project commands, pick a rigor preset in plain language with reference to README.md / docs/configuration.md / /stg-info, confirm detected commands, write minimal override-only .env files inheriting defaults from core/manifest.json / workflow.md Section 5). Support --advanced for granular setup, --check for read-only diagnostics + plain-language summary + /stg-config and /stg-info tips, --migrate for non-destructive migration + interactive preset drift resolution, and --force to overwrite. Never write outside .agents/stg/ (except the managed .gitignore block) and never touch AGENTS.md."
     },
     {
       "id": "config",
@@ -183,7 +183,7 @@
       "description": "Remove STG project state under .agents/stg/ (stack.env, layers, one epic, a custom mode, reports, or all). Always confirms first.",
       "argumentHint": "[--epic slug | --mode name | --reports | --all]",
       "phaseFile": "phases/clean.md",
-      "kickoff": "Follow Phase: clean from the spec-test-gate core bundle. Preview the exact target inside .agents/stg/, HALT for explicit user confirmation, then remove only the confirmed target. Never touch plugin files, AGENTS.md, source code, or tests."
+      "kickoff": "Follow Phase: clean from the spec-test-gate core bundle in the user's active conversation language. Preview the exact target inside .agents/stg/ (plus the managed .gitignore block when --all is passed), HALT for explicit user confirmation, then remove only the confirmed target. Never touch plugin files, AGENTS.md, user .gitignore rules, source code, or tests."
     }
   ],
   "agents": [
