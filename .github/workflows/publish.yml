@@ -1,0 +1,69 @@
+# Publishes dsh-spec-test-gate to npm when a GitHub Release is published or triggered manually.
+name: Publish to npm
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+# Grants read access to repository contents and OIDC id-token for npm Trusted Publishing / provenance.
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Verify & publish dsh-spec-test-gate to npm
+    runs-on: ubuntu-latest
+    steps:
+      # Checks out the repository at the release tag or selected ref.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Sets up Node.js 24 (bundles npm 11+ with native OIDC Trusted Publishing support).
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # Verifies generated Claude Code / Antigravity adapters, icons, and orphan paths.
+      - name: Check adapter sync
+        run: npm run sync:check
+
+      # Validates JavaScript syntax for each entry script independently.
+      - name: Check script syntax
+        run: |
+          node --check scripts/sync-adapters.mjs
+          node --check bin/stg.mjs
+          node --check lib/index.js
+
+      # Ensures package.json, core/manifest.json, and any release tag declare the same SemVer version.
+      - name: Verify release version consistency
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const core = JSON.parse(fs.readFileSync("core/manifest.json", "utf8"));
+            if (pkg.version !== core.version) {
+              throw new Error(`Version mismatch: package.json=${pkg.version} vs core/manifest.json=${core.version}`);
+            }
+            const tag = (process.env.RELEASE_TAG || "").replace(/^v/, "");
+            if (tag && tag !== pkg.version) {
+              throw new Error(`Release tag mismatch: tag=${process.env.RELEASE_TAG} vs package.json=${pkg.version}`);
+            }
+            console.log(`Verified release version ${pkg.version}`);
+          '
+
+      # Publishes the public package with provenance attestation.
+      # Uses NPM_TOKEN when configured as a repository secret; otherwise relies on npm OIDC Trusted Publishing.
+      - name: Publish package to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
+          fi
+          npm publish --provenance --access public
