@@ -77,11 +77,13 @@ function main() {
   );
 
   // 2. Emit Google Antigravity plugin manifest.
+  // Antigravity's closed plugin schema uses "logo" relative to plugin root (without leading "./").
   const antigravityManifest = {
     name: manifest.name,
     displayName: manifest.displayName,
     version: manifest.version,
     description: manifest.description,
+    logo: manifest.icon ? manifest.icon.replace(/^\.\//, "") : undefined,
     author: manifest.author.name
   };
   emitFile(
