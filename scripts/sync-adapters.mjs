@@ -1,14 +1,22 @@
 // Syncs static platform plugin adapters (Claude Code and Google Antigravity)
-// from the single-source-of-truth core/ manifest, rules, phases, agents, and
-// templates plus platform capability bindings under adapters/.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+// from the single-source-of-truth core/ manifest, rules, phases, agents,
+// templates, and assets plus platform capability bindings under adapters/.
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, "..");
 const CORE_DIR = resolve(REPO_ROOT, "core");
 const ADAPTERS_DIR = resolve(REPO_ROOT, "adapters");
+const ASSETS_DIR = resolve(REPO_ROOT, "assets");
 const PLUGIN_DIR = resolve(REPO_ROOT, "plugins/spec-test-gate");
 const GENERATED_BANNER = "<!-- GENERATED FROM core/ + adapters/ BY scripts/sync-adapters.mjs — DO NOT EDIT DIRECTLY -->";
 
@@ -17,8 +25,9 @@ function readUtf8(baseDir, relPath) {
   return readFileSync(resolve(baseDir, relPath), "utf8").replace(/\r\n/g, "\n");
 }
 
-// Writes content or compares it when running in --check mode.
-function emitFile(targetPath, content, checkOnly, driftedFiles) {
+// Writes UTF-8 content or compares it when running in --check mode.
+function emitFile(targetPath, content, checkOnly, driftedFiles, expectedFiles) {
+  expectedFiles.add(targetPath);
   const normalized = content.endsWith("\n") ? content : content + "\n";
   if (checkOnly) {
     if (!existsSync(targetPath)) {
@@ -35,6 +44,66 @@ function emitFile(targetPath, content, checkOnly, driftedFiles) {
   writeFileSync(targetPath, normalized, "utf8");
 }
 
+// Copies a binary asset or compares its exact bytes in --check mode.
+function emitBinaryFile(sourcePath, targetPath, checkOnly, driftedFiles) {
+  if (!existsSync(sourcePath)) {
+    throw new Error(`Missing source asset: ${sourcePath}`);
+  }
+  const sourceBuf = readFileSync(sourcePath);
+  if (checkOnly) {
+    if (!existsSync(targetPath)) {
+      driftedFiles.push(targetPath);
+      return;
+    }
+    const existingBuf = readFileSync(targetPath);
+    if (!existingBuf.equals(sourceBuf)) {
+      driftedFiles.push(targetPath);
+    }
+    return;
+  }
+  mkdirSync(dirname(targetPath), { recursive: true });
+  writeFileSync(targetPath, sourceBuf);
+}
+
+// Checks whether a directory has at least one expected generated file inside it.
+function hasExpectedDescendant(dirPath, expectedFiles) {
+  const prefix = dirPath.endsWith(sep) ? dirPath : dirPath + sep;
+  for (const expectedPath of expectedFiles) {
+    if (expectedPath.startsWith(prefix)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Finds orphan files/directories under a managed directory and removes them when not in --check mode.
+function pruneOrphans(dirPath, expectedFiles, checkOnly, orphanPaths) {
+  if (!existsSync(dirPath)) {
+    return;
+  }
+  const entries = readdirSync(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const fullPath = resolve(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      if (!hasExpectedDescendant(fullPath, expectedFiles)) {
+        orphanPaths.push(fullPath);
+        if (!checkOnly) {
+          rmSync(fullPath, { recursive: true, force: true });
+        }
+        continue;
+      }
+      pruneOrphans(fullPath, expectedFiles, checkOnly, orphanPaths);
+      continue;
+    }
+    if (!expectedFiles.has(fullPath)) {
+      orphanPaths.push(fullPath);
+      if (!checkOnly) {
+        rmSync(fullPath, { force: true });
+      }
+    }
+  }
+}
+
 // Formats a YAML frontmatter block cleanly with quoted string values where needed.
 function formatFrontmatter(entries) {
   const lines = ["---"];
@@ -43,7 +112,7 @@ function formatFrontmatter(entries) {
       continue;
     }
     const str = String(value);
-    const needsQuotes = /[:[\]{}#&*!|>'"%@`]/.test(str) || str.startsWith("-") || str.includes("  ");
+    const needsQuotes = /[:[\]{}#&*!|>'\"%@`]/.test(str) || str.startsWith("-") || str.includes("  ");
     lines.push(needsQuotes ? `${key}: ${JSON.stringify(str)}` : `${key}: ${str}`);
   }
   lines.push("---");
@@ -54,6 +123,8 @@ function formatFrontmatter(entries) {
 function main() {
   const checkOnly = process.argv.includes("--check");
   const driftedFiles = [];
+  const orphanPaths = [];
+  const expectedFiles = new Set();
 
   const manifest = JSON.parse(readUtf8(CORE_DIR, "manifest.json"));
   const rulesText = readUtf8(CORE_DIR, manifest.rulesFile).trim();
@@ -73,7 +144,8 @@ function main() {
     resolve(PLUGIN_DIR, ".claude-plugin/plugin.json"),
     JSON.stringify(claudeManifest, null, 2),
     checkOnly,
-    driftedFiles
+    driftedFiles,
+    expectedFiles
   );
 
   // 2. Emit Google Antigravity plugin manifest.
@@ -90,7 +162,8 @@ function main() {
     resolve(PLUGIN_DIR, ".antigravity-plugin/plugin.json"),
     JSON.stringify(antigravityManifest, null, 2),
     checkOnly,
-    driftedFiles
+    driftedFiles,
+    expectedFiles
   );
 
   // 3. Emit shared core skill (skills/spec-test-gate/SKILL.md).
@@ -113,7 +186,8 @@ function main() {
     resolve(PLUGIN_DIR, "skills/spec-test-gate/SKILL.md"),
     coreSkillBody,
     checkOnly,
-    driftedFiles
+    driftedFiles,
+    expectedFiles
   );
 
   // 4. Emit Claude Code commands and Google Antigravity phase skills from manifest.commands.
@@ -139,7 +213,8 @@ function main() {
       resolve(PLUGIN_DIR, `commands/${cmd.name}.md`),
       claudeCmdBody,
       checkOnly,
-      driftedFiles
+      driftedFiles,
+      expectedFiles
     );
 
     const agySkillFrontmatter = formatFrontmatter([
@@ -162,7 +237,8 @@ function main() {
       resolve(PLUGIN_DIR, `skills/${cmd.name}/SKILL.md`),
       agySkillBody,
       checkOnly,
-      driftedFiles
+      driftedFiles,
+      expectedFiles
     );
   }
 
@@ -173,7 +249,8 @@ function main() {
       resolve(PLUGIN_DIR, agent.file),
       agentText,
       checkOnly,
-      driftedFiles
+      driftedFiles,
+      expectedFiles
     );
   }
 
@@ -184,19 +261,49 @@ function main() {
       resolve(PLUGIN_DIR, templateRel),
       templateText,
       checkOnly,
+      driftedFiles,
+      expectedFiles
+    );
+  }
+
+  // 7. Sync plugin icon from assets/ when declared in manifest.
+  if (manifest.icon) {
+    const iconName = manifest.icon.replace(/^\.\//, "");
+    emitBinaryFile(
+      resolve(ASSETS_DIR, iconName),
+      resolve(PLUGIN_DIR, iconName),
+      checkOnly,
       driftedFiles
     );
   }
 
+  // 8. Check or prune orphan files/directories under managed plugin folders.
+  for (const managedDir of ["commands", "skills", "agents"]) {
+    pruneOrphans(
+      resolve(PLUGIN_DIR, managedDir),
+      expectedFiles,
+      checkOnly,
+      orphanPaths
+    );
+  }
+
   if (checkOnly) {
-    if (driftedFiles.length > 0) {
-      console.error("Adapter files are out of sync with core/:\n" + driftedFiles.join("\n"));
+    if (driftedFiles.length > 0 || orphanPaths.length > 0) {
+      if (driftedFiles.length > 0) {
+        console.error("Adapter files are out of sync with core/ or assets/:\n" + driftedFiles.join("\n"));
+      }
+      if (orphanPaths.length > 0) {
+        console.error("Orphan files/directories found in generated adapter folders:\n" + orphanPaths.join("\n"));
+      }
       process.exit(1);
     }
-    console.log("All plugin adapters are in sync with core/.");
+    console.log("All plugin adapters and assets are in sync with core/.");
     return;
   }
 
+  if (orphanPaths.length > 0) {
+    console.log("Removed orphan adapter paths:\n" + orphanPaths.join("\n"));
+  }
   console.log(`Synced Claude Code and Google Antigravity adapters for ${manifest.name} v${manifest.version}.`);
 }
 
