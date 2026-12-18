@@ -1,6 +1,6 @@
 # STG Configuration & Advanced Reference
 
-This guide covers every configuration option, layer boundary, mode preset, and execution policy in **Spec-Test-Gate (STG) v2.2**.
+This guide covers every configuration option, layer boundary, mode preset, Programmatic Tool Calling (PTC) engine setting, and execution policy in **Spec-Test-Gate (STG) v2.3 Beta**.
 
 > **Prefer not to memorize keys or read docs manually?**
 > - Run **`/stg-info <question>`** inside your harness to ask anything about STG rules, layers, modes, or your current project's workflow status (read-only, in your conversation language).
@@ -39,7 +39,7 @@ L1_DIR="./internal/..."
 L1_CMD="go test ./internal/..."
 ```
 
-Because `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_REVIEW_MODE`, `STG_VERIFY_TIMING`, `L1_RUNTIME`, and `L1_REPORT_MODE` are omitted, they inherit automatically from `standard` + `core/manifest.json` without clutter or preset drift.
+Because `STG_TEST_LAYERS`, `STG_QUADRANTS`, `STG_REVIEW_MODE`, `STG_VERIFY_TIMING`, `STG_EXEC_MODE`, `L1_RUNTIME`, and `L1_REPORT_MODE` are omitted, they inherit automatically from `standard` + `core/manifest.json` without clutter or preset drift.
 
 ---
 
@@ -52,6 +52,7 @@ Instead of opening `.env` files manually, tell `/stg-config` what you want to ch
 | "My L2 Docker tests are slow — only run them at the end of the phase" | `L2_VERIFY_TIMING="end-of-phase"` | `.agents/stg/layers/l2.env` |
 | "Run L1 unit tests after every single task, keep everything else at end of phase" | `L1_VERIFY_TIMING="per-task"` | `.agents/stg/layers/l1.env` |
 | "Stop pausing after every task for review; run continuously" | `STG_REVIEW_MODE="no-review"` | `.agents/stg/stack.env` |
+| "Disable the PTC engine and fall back to direct harness tools" | `STG_EXEC_MODE="direct-tools"` | `.agents/stg/stack.env` |
 | "Let me run L3 tests in my own terminal and paste the output back" | `L3_REPORT_MODE="terminal-manual"` | `.agents/stg/layers/l3.env` |
 | "L3 talks to live staging APIs, so don't inject mutations against L3" | `L3_EXTERNAL_DEPS="live"`, `L3_ALLOW_MUTATION_AUDIT="false"` | `.agents/stg/layers/l3.env` |
 | "Reset L2 timing back to default" | Removes `L2_VERIFY_TIMING` override | `.agents/stg/layers/l2.env` |
@@ -98,9 +99,9 @@ STG decouples **test level** from **protocol or tooling**, fitting pure backend 
 
 ---
 
-## 5. Orthogonal Review Mode vs. Verification Timing
+## 5. Orthogonal Review Mode, Verification Timing & PTC Engine
 
-STG keeps **human review pauses** completely separate from **when builds and tests execute**:
+STG keeps **human review pauses**, **when builds and tests execute**, and **how deterministic operations run** completely independent:
 
 - **`STG_REVIEW_MODE`** (human pauses):
   - `gated` *(default)*: Process **one task** per turn (`ACTIVE_TASK: T-01 | LOCKED_OUT_TASKS: T-02..T-0N`), then **HALT** for your review.
@@ -108,6 +109,11 @@ STG keeps **human review pauses** completely separate from **when builds and tes
 - **`STG_VERIFY_TIMING`** (when tests run, overridable per layer via `L1_VERIFY_TIMING` / `L2_VERIFY_TIMING` / `L3_VERIFY_TIMING`):
   - `end-of-phase` *(default)*: Skip intermediate builds/tests between tasks (tasks mark `Staged` in Phase 2 or `Implemented` in Phase 3), then verify all `end-of-phase` layers once together. Any failure is mapped back to its owning task `T-[N]` and routed via `Runtime.ResumeSubagent`.
   - `per-task`: Verify immediately after each individual task finishes.
+- **`STG_EXEC_MODE`** (Programmatic Tool Calling engine & Kill-Switch):
+  - `auto` *(default)*: Prefer bundled zero-dependency MCP tools (`stg_*`) or single-shot `stg-exec.mjs` runner so config resolution, stack discovery, isolated task extraction, hard gate checks, layer lifecycles (`try/finally` `ENV_DOWN`), secret redaction, and uncommitted-safe mutation batches run deterministically outside LLM context — with automatic fallback to direct tools.
+  - `mcp` / `script`: Force a specific PTC transport.
+  - `direct-tools`: **Instant Kill-Switch** — disables PTC and reverts cleanly to direct native harness tools.
+  - During Beta, metadata-only execution traces (operation name, duration, `ok | fallback | error`, zero source code or secrets) are written to `.agents/stg/reports/beta-trace.jsonl` (gitignored).
 
 ---
 
@@ -125,11 +131,13 @@ STG keeps **human review pauses** completely separate from **when builds and tes
 | `STG_VERIFY_TIMING` | `end-of-phase` | `end-of-phase` \| `per-task` |
 | `STG_AUDIT_REQUIRED` | *(from preset)* | `true` \| `false` |
 | `STG_SUBAGENT_MODE` | `auto` | `auto` \| `force-subagent` \| `fresh-session` |
+| `STG_EXEC_MODE` | `auto` | `auto` \| `mcp` \| `script` \| `direct-tools` (instant PTC kill-switch) |
+| `STG_CMD_TIMEOUT_MS` | `120000` | Per-command timeout in milliseconds for `stg_verify_layers` / `stg_mutation_batch` |
 | `BUILD_CHECK_CMD` | `""` | Optional compile/type-check command to confirm tests fail on behavior, not syntax |
 | `LINT_CMD` | `""` | Optional linter command |
 | `FORMAT_CMD` | `""` | Optional code formatter command |
 | `REGRESSION_TEST_CMD` | `""` | Optional full regression command |
-| `MUTATION_CMD` | `""` | Optional automated mutation-testing tool (when blank, Phase 4 auditor injects controlled temporary faults) |
+| `MUTATION_CMD` | `""` | Optional automated mutation-testing tool (when blank, Phase 4 auditor runs semantic patches via `stg_mutation_batch`) |
 
 ### Per-Layer Settings (`.agents/stg/layers/{l1,l2,l3}.env`)
 
@@ -147,13 +155,13 @@ Replace `L*` with `L1`, `L2`, or `L3`:
 | `L*_ENV_UP_CMD` | `""` | L2, L3 | Optional command to bring up layer dependencies/stack |
 | `L*_HEALTHCHECK_CMD` | `""` | L2, L3 | Optional readiness check run after `ENV_UP` |
 | `L*_PREPARE_CMD` | `""` | L2, L3 | Optional migration/seed command run before tests |
-| `L*_ENV_DOWN_CMD` | `""` | L2, L3 | Optional teardown/cleanup command after verification |
+| `L*_ENV_DOWN_CMD` | `""` | L2, L3 | Optional teardown/cleanup command after verification (guaranteed in `finally`) |
 | `L*_ENV_LIFECYCLE` | `per-run` | L2, L3 | `per-run` \| `per-task` \| `manual` |
 | `L*_REPORT_MODE` | `terminal-auto` | L1, L2, L3 | `terminal-auto` (agent runs & reads stdout) \| `terminal-manual` (user runs & pastes output) \| `file` (agent reads file in `REPORT_DIR`) |
 | `L*_REPORT_DIR` | `.agents/stg/reports/l*` | L1, L2, L3 | Report folder used when `L*_REPORT_MODE="file"` (gitignored via managed block) |
 | `L*_VERIFY_TIMING` | `inherit` | L1, L2, L3 | `inherit` \| `end-of-phase` \| `per-task` |
 | `L3_EXTERNAL_DEPS` | `mocked` | L3 only | `mocked` (System) \| `live` (Acceptance) \| `mixed` (map services in `test-rules.md`) |
-| `L3_EXTERNAL_ENV_FILE` | `""` | L3 only | Path to gitignored env file with sandbox/live credentials (never place secrets in `l3.env`) |
+| `L3_EXTERNAL_ENV_FILE` | `""` | L3 only | Path to gitignored env file with sandbox/live credentials (automatically redacted from logs) |
 | `L3_ALLOW_MUTATION_AUDIT` | `true` | L3 only | Whether Phase 4 mutation faults may run against L3 (`false` is interactively suggested for `live`/`mixed` without locking out `true`) |
 
 ---
@@ -175,8 +183,9 @@ your-project/
       test-rules.md              # Qualitative testing rules per layer (+ mixed L3 service map)
       modes/
         hotfix.env               # Optional custom user-defined mode profiles
-      reports/                   # File-based test reports (gitignored via managed block)
+      reports/                   # File-based test reports & metadata-only beta traces (gitignored)
         l1/ l2/ l3/
+        beta-trace.jsonl
       login-api/
         task_queue.md            # Final spec, mode snapshot, task table, per-task summaries & prompts
 ```

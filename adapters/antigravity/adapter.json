@@ -5,6 +5,7 @@
   "capabilitiesFile": "capabilities.md",
   "outputDir": "../../plugins/spec-test-gate",
   "manifestOut": ".antigravity-plugin/plugin.json",
+  "runtimeDir": "runtime",
   "skillsDir": "skills",
   "agentDir": "agents"
 }

@@ -1,6 +1,6 @@
 // Syncs static platform plugin adapters (Claude Code and Google Antigravity)
 // from the single-source-of-truth core/ manifest, rules, phases, agents,
-// templates, and assets plus platform capability bindings under adapters/.
+// templates, engine runtime, and assets plus platform capability bindings under adapters/.
 import {
   existsSync,
   mkdirSync,
@@ -15,10 +15,27 @@ import { fileURLToPath } from "node:url";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, "..");
 const CORE_DIR = resolve(REPO_ROOT, "core");
+const ENGINE_DIR = resolve(CORE_DIR, "engine");
 const ADAPTERS_DIR = resolve(REPO_ROOT, "adapters");
 const ASSETS_DIR = resolve(REPO_ROOT, "assets");
 const PLUGIN_DIR = resolve(REPO_ROOT, "plugins/spec-test-gate");
 const GENERATED_BANNER = "<!-- GENERATED FROM core/ + adapters/ BY scripts/sync-adapters.mjs — DO NOT EDIT DIRECTLY -->";
+
+const RUNTIME_EXEC_SHIM = [
+  "#!/usr/bin/env node",
+  "// Generated standalone STG single-shot PTC runner synced from core/engine/.",
+  'import { runExecCli } from "./engine/exec-cli.mjs";',
+  "",
+  "process.exit(runExecCli(process.argv));"
+].join("\n");
+
+const RUNTIME_MCP_SHIM = [
+  "#!/usr/bin/env node",
+  "// Generated standalone STG zero-dependency stdio MCP server synced from core/engine/.",
+  'import { startMcpServer } from "./engine/mcp-server.mjs";',
+  "",
+  "startMcpServer();"
+].join("\n");
 
 // Reads a UTF-8 file relative to the given base directory.
 function readUtf8(baseDir, relPath) {
@@ -112,7 +129,7 @@ function formatFrontmatter(entries) {
       continue;
     }
     const str = String(value);
-    const needsQuotes = /[:[\]{}#&*!|>'\"%@`]/.test(str) || str.startsWith("-") || str.includes("  ");
+    const needsQuotes = /[:[\]{}#&*!|>'"%@`]/.test(str) || str.startsWith("-") || str.includes("  ");
     lines.push(needsQuotes ? `${key}: ${JSON.stringify(str)}` : `${key}: ${str}`);
   }
   lines.push("---");
@@ -126,12 +143,13 @@ function main() {
   const orphanPaths = [];
   const expectedFiles = new Set();
 
-  const manifest = JSON.parse(readUtf8(CORE_DIR, "manifest.json"));
+  const manifestRaw = readUtf8(CORE_DIR, "manifest.json");
+  const manifest = JSON.parse(manifestRaw);
   const rulesText = readUtf8(CORE_DIR, manifest.rulesFile).trim();
   const claudeCaps = readUtf8(ADAPTERS_DIR, "claude/capabilities.md").trim();
   const antigravityCaps = readUtf8(ADAPTERS_DIR, "antigravity/capabilities.md").trim();
 
-  // 1. Emit Claude Code plugin manifest.
+  // 1. Emit Claude Code plugin manifest and bundled .mcp.json.
   const claudeManifest = {
     author: manifest.author,
     description: manifest.description,
@@ -143,6 +161,22 @@ function main() {
   emitFile(
     resolve(PLUGIN_DIR, ".claude-plugin/plugin.json"),
     JSON.stringify(claudeManifest, null, 2),
+    checkOnly,
+    driftedFiles,
+    expectedFiles
+  );
+
+  const claudeMcpConfig = {
+    mcpServers: {
+      stg: {
+        command: "node",
+        args: ["${CLAUDE_PLUGIN_ROOT}/runtime/stg-mcp.mjs"]
+      }
+    }
+  };
+  emitFile(
+    resolve(PLUGIN_DIR, ".mcp.json"),
+    JSON.stringify(claudeMcpConfig, null, 2),
     checkOnly,
     driftedFiles,
     expectedFiles
@@ -266,7 +300,46 @@ function main() {
     );
   }
 
-  // 7. Sync plugin icon from assets/ when declared in manifest.
+  // 7. Sync self-contained PTC runtime engine, manifest, and runner/MCP entry shims.
+  emitFile(
+    resolve(PLUGIN_DIR, "runtime/manifest.json"),
+    manifestRaw.trim(),
+    checkOnly,
+    driftedFiles,
+    expectedFiles
+  );
+  if (existsSync(ENGINE_DIR)) {
+    const engineFiles = readdirSync(ENGINE_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
+      .map((entry) => entry.name)
+      .sort();
+    for (const fileName of engineFiles) {
+      const sourceText = readUtf8(ENGINE_DIR, fileName).trim();
+      emitFile(
+        resolve(PLUGIN_DIR, `runtime/engine/${fileName}`),
+        sourceText,
+        checkOnly,
+        driftedFiles,
+        expectedFiles
+      );
+    }
+  }
+  emitFile(
+    resolve(PLUGIN_DIR, "runtime/stg-exec.mjs"),
+    RUNTIME_EXEC_SHIM,
+    checkOnly,
+    driftedFiles,
+    expectedFiles
+  );
+  emitFile(
+    resolve(PLUGIN_DIR, "runtime/stg-mcp.mjs"),
+    RUNTIME_MCP_SHIM,
+    checkOnly,
+    driftedFiles,
+    expectedFiles
+  );
+
+  // 8. Sync plugin icon from assets/ when declared in manifest.
   if (manifest.icon) {
     const iconName = manifest.icon.replace(/^\.\//, "");
     emitBinaryFile(
@@ -277,8 +350,8 @@ function main() {
     );
   }
 
-  // 8. Check or prune orphan files/directories under managed plugin folders.
-  for (const managedDir of ["commands", "skills", "agents"]) {
+  // 9. Check or prune orphan files/directories under managed plugin folders.
+  for (const managedDir of ["commands", "skills", "agents", "runtime"]) {
     pruneOrphans(
       resolve(PLUGIN_DIR, managedDir),
       expectedFiles,
@@ -297,7 +370,7 @@ function main() {
       }
       process.exit(1);
     }
-    console.log("All plugin adapters and assets are in sync with core/.");
+    console.log("All plugin adapters, runtime engine, and assets are in sync with core/.");
     return;
   }
 

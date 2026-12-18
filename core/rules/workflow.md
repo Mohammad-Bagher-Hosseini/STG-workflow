@@ -14,7 +14,7 @@ STG separates **test level** from **protocol or tooling** so the workflow fits b
 
 ## 2. Universal Rules
 
-1. **Harness-First / Zero-Terminal UX:** Users MUST be able to install, update, initialize, check, migrate, configure, ask workflow questions, and operate the entire STG workflow directly inside their host harness's Plugins UI and slash commands (`/stg-init`, `/stg-init --advanced`, `/stg-init --check`, `/stg-init --migrate`, `/stg-config`, `/stg-info`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean`). NEVER instruct the user to leave the harness and run external `node` / `npx` CLI commands for routine setup, diagnostics, or migration — perform file inspection, manifest tracking, `.gitignore` upserts, and schema migration directly using the harness's native tools.
+1. **Harness-First / Zero-Terminal UX:** Users MUST be able to install, update, initialize, check, migrate, configure, ask workflow questions, and operate the entire STG workflow directly inside their host harness's Plugins UI and slash commands (`/stg-init`, `/stg-init --advanced`, `/stg-init --check`, `/stg-init --migrate`, `/stg-config`, `/stg-info`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean`). NEVER instruct the user to leave the harness and run external `node` / `npx` CLI commands for routine setup, diagnostics, or migration — perform deterministic checks, manifest tracking, `.gitignore` upserts, and verification internally via `Runtime.ProgrammaticExec` or the harness's native tools.
 2. **Language-Adaptive & Jargon-Free User UX:**
    - Deliver ALL interactive prompts (`UI.AskInteractive`), preset descriptions, `/stg-init --check` plain-language summaries, `/stg-config` previews, `/stg-info` answers, and status explanations in the **user's active conversation language** (never hardcoding English UI copy when the user writes in another language).
    - **Shield users from internal jargon:** In interactive menus and explanations, describe concrete workflow behavior first (e.g., pausing after each task vs. running continuously; running tests after each task vs. once at phase end; covering happy + failure paths vs. full edge/invariant coverage) instead of exposing raw variable names or codes (`Q1,Q4`, `end-of-phase`, `terminal-auto`) without plain-language meaning.
@@ -33,7 +33,7 @@ STG separates **test level** from **protocol or tooling** so the workflow fits b
      - `.agents/stg/layers/{l1,l2,l3}.env` — override-only per-layer commands and any non-default runtime, lifecycle, external dependency policy (L3), report mode, or timing override.
      - `.agents/stg/test-rules.md` — human-authored qualitative testing conventions per layer (and external dependency map when `L3_EXTERNAL_DEPS="mixed"`).
      - `.agents/stg/modes/<name>.env` — user-defined custom mode profiles.
-     - `.agents/stg/reports/{l1,l2,l3}/` — file-based test reports (gitignored via an idempotent managed block in `.gitignore`).
+     - `.agents/stg/reports/{l1,l2,l3}/` — file-based test reports and metadata-only beta traces (gitignored via an idempotent managed block in `.gitignore`).
      - `.agents/stg/.stg-manifest.json` — installed version, schema version, and user-owned file inventory for idempotent checks and future upgrades.
      - `.agents/stg/<epic-slug>/task_queue.md` — epic spec, active mode snapshot, task table, and per-task summaries + isolated prompts.
    - **Override-Only Inheritance:** Any key omitted from `.agents/stg/stack.env` or `.agents/stg/layers/l*.env` automatically inherits its effective value from the active `STG_MODE` preset (or custom profile in `.agents/stg/modes/<STG_MODE>.env`) and the canonical defaults in Section 5 below (mirrored from `core/manifest.json` `defaults`, so installed plugins never need to read `core/manifest.json` from the target project). Full-key `.env` files from earlier v2.1 setups remain 100% compatible (explicit keys simply override defaults).
@@ -57,16 +57,20 @@ STG separates **test level** from **protocol or tooling** so the workflow fits b
       - `per-task`: run the layer's verification immediately after each task finishes (useful when fast layers like `L1` should verify per task while heavier layers like `L3` verify at `end-of-phase`).
     - **Targeted Failure Routing (`Runtime.ResumeSubagent`):** When an end-of-phase build or test run fails, `orchestrator` maps each error/failure to its responsible task `T-[N]` and resumes that exact task's subagent (or dispatches a focused Fix worker/handoff with `T-[N]`'s prompt, diff, and failure log), re-verifying afterwards with a **2-strike Circuit Breaker HALT** per task.
 11. **Report Collection Modes (`L*_REPORT_MODE`):**
-    - `terminal-auto` (default): the agent/orchestrator executes the command in its terminal and reads stdout/stderr and exit code directly.
+    - `terminal-auto` (default): the agent/orchestrator executes the command in its terminal (preferring `Runtime.ProgrammaticExec` `stg_verify_layers`) and reads filtered stdout/stderr and exit code.
     - `terminal-manual`: the orchestrator prints the exact command (including any `ENV_UP`/`PREPARE` steps), **HALTS**, and waits for the user to run it in their own terminal and paste the output back.
     - `file`: the test command writes a report inside `L*_REPORT_DIR` and the agent reads the generated report file.
 12. **L3 External Dependency & Safety Rules (`L3_EXTERNAL_DEPS`):**
     - `mocked` = System test (project-owned infra is real; third-party services are stubbed/mocked).
     - `live` = Acceptance test (connects directly to real/sandbox external services).
     - `mixed` = Hybrid System/Acceptance (service-by-service map documented in `.agents/stg/test-rules.md`).
-    - **Secrets Boundary:** Never store API keys or credentials inside `.agents/stg/layers/l3.env`; store only a path reference in `L3_EXTERNAL_ENV_FILE` pointing to a gitignored env file.
+    - **Secrets Boundary:** Never store API keys or credentials inside `.agents/stg/layers/l3.env`; store only a path reference in `L3_EXTERNAL_ENV_FILE` pointing to a gitignored env file. Secret values from `L3_EXTERNAL_ENV_FILE` MUST be redacted (`[REDACTED]`) before any output enters LLM context.
     - **Network vs. Behavioral Red:** Timeouts, DNS failures, external `5xx`, or rate-limit errors from external services are infrastructure errors — NEVER count them as pure behavioral `Red`.
     - **Mutation Audit Policy (`L3_ALLOW_MUTATION_AUDIT`):** Configurable by the user. When `L3_EXTERNAL_DEPS` is `live` or `mixed`, `/stg-init --advanced`, `/stg-mode`, and `/stg-config` interactively suggest `false` as a safety hint, while allowing the user to freely keep `true` (e.g., for local external stacks or non-sensitive staging environments).
+    - **Uncommitted-Safe Mutation Restoration:** Because Phase 3 leaves implementation diffs uncommitted for human review, Phase 4 mutation checks MUST restore each mutated file from its exact pre-mutation working-tree bytes (via `stg_mutation_batch` snapshots or an explicit in-memory/temp backup) — NEVER run `git checkout -- <file>`, which would wipe uncommitted Phase 3 implementation code.
+13. **Context Hygiene & Programmatic Execution (`STG_EXEC_MODE`):**
+    - When `Runtime.ProgrammaticExec` is available and effective `STG_EXEC_MODE != "direct-tools"`, `orchestrator`, `auditor`, and setup/diagnostic phases SHOULD route deterministic multi-step work (config resolution, stack discovery, isolated task payload extraction, hard gate verification, layer lifecycle execution + log filtering, and mutation batching) through the canonical STG PTC operations (`stg_project_state`, `stg_discover_stack`, `stg_queue_ops`, `stg_check_gate`, `stg_verify_layers`, `stg_parse_report`, `stg_mutation_batch`) so noisy intermediate logs never bloat LLM context.
+    - **Instant Kill-Switch:** Setting `STG_EXEC_MODE="direct-tools"` in `.agents/stg/stack.env` (or via `/stg-config`) disables PTC immediately and falls back cleanly to direct harness tools with zero workflow breakage.
 
 ## 3. Abstract Platform Capabilities (Inherited by Adapters)
 
@@ -75,6 +79,7 @@ Core phases and agents refer only to these abstract capabilities. Each platform 
 - **`UI.AskInteractive`**: Present structured questions (`QUESTION [N]`), linked choices (`SUGGESTION [N.M]`), and free-text overrides using the platform's native interactive prompt widget when available — always phrased in the user's active conversation language without unnecessary jargon. Fallback: render exact numbered Markdown text (`QUESTION [N]:`, `SUGGESTION [N.M]:`, `SUGGESTION [S-K]:`) and accept numbered replies (`1: 1.1 / 2: reject 2.1 -> ... / accept S-1`).
 - **`Runtime.SpawnSubagent`**: Launch a fresh, isolated worker agent (`test-author`, `implementer`, `auditor`) with an explicit prompt payload and zero parent conversation history, recording its `subagent_id` when returned by the host. Fallback: emit a clean Fresh-Session Handoff Card instructing the user to open a new session and paste the exact per-task prompt from `task_queue.md`.
 - **`Runtime.ResumeSubagent`**: Resume a previously spawned worker subagent by its recorded `subagent_id` (passing ONLY the targeted build/test failure report for that task) when end-of-phase verification detects a failure owned by that task. Fallback (when host lacks resume or in fresh-session mode): spawn a focused single-task Fix subagent (or emit a targeted Fix Handoff Card) containing ONLY that task's original prompt, its touched-file diff, and the exact failure excerpt.
+- **`Runtime.ProgrammaticExec`**: Invoke STG's zero-dependency deterministic engine (`stg_project_state`, `stg_discover_stack`, `stg_queue_ops`, `stg_check_gate`, `stg_verify_layers`, `stg_parse_report`, `stg_mutation_batch`) via bundled MCP tools (including native programmatic tool calling / code mode when supported) or the bundled `stg-exec.mjs` single-shot runner, returning compact JSON with guaranteed lifecycle cleanup and secret redaction. Fallback (when unavailable or `STG_EXEC_MODE="direct-tools"`): execute the same steps directly using native harness file/terminal tools.
 - **`Command.Register`**: Expose the canonical slash commands declared in `core/manifest.json` (`stg-init`, `stg-config`, `stg-info`, `stg-mode`, `stg`, `stg-test`, `stg-implement`, `stg-audit`, `stg-clean`).
 
 ## 4. Built-in Mode Presets, Reserved Names & Preset Drift Policy
@@ -104,6 +109,8 @@ Use these canonical defaults whenever a key is omitted from `.agents/stg/stack.e
 | `STG_REVIEW_MODE` | `gated` |
 | `STG_VERIFY_TIMING` | `end-of-phase` |
 | `STG_SUBAGENT_MODE` | `auto` |
+| `STG_EXEC_MODE` | `auto` |
+| `STG_CMD_TIMEOUT_MS` | `120000` |
 
 ### Per-Layer Defaults (`.agents/stg/layers/{l1,l2,l3}.env`)
 

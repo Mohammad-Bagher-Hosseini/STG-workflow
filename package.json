@@ -1,16 +1,19 @@
 {
   "name": "dsh-spec-test-gate",
-  "version": "2.2.1",
-  "description": "Spec-Test-Gate (STG) v2.2: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with Quickstart override-only config, natural-language /stg-config, read-only /stg-info, split L1/L2/L3 test layers, isolated subagents, and idempotent GitHub-first CLI.",
+  "version": "2.3.0-beta.1",
+  "description": "Spec-Test-Gate (STG) v2.3 Beta: Core + platform adapters (Claude Code, DeepSeek Harness, Google Antigravity) with Programmatic Tool Calling (PTC) engine, Quickstart override-only config, natural-language /stg-config, read-only /stg-info, split L1/L2/L3 test layers, isolated subagents, and idempotent GitHub-first CLI.",
   "type": "module",
   "main": "lib/index.js",
   "bin": {
-    "stg": "./bin/stg.mjs"
+    "stg": "./bin/stg.mjs",
+    "stg-exec": "./bin/stg-exec.mjs",
+    "stg-mcp": "./bin/stg-mcp.mjs"
   },
   "icon": "./assets/icon.png",
   "scripts": {
     "sync": "node scripts/sync-adapters.mjs",
     "sync:check": "node scripts/sync-adapters.mjs --check",
+    "test": "node --test tests/*.test.mjs",
     "doctor": "node bin/stg.mjs doctor"
   },
   "exports": {
@@ -43,6 +46,8 @@
     "slash-command",
     "test-first",
     "subagents",
+    "programmatic-tool-calling",
+    "mcp",
     "mutation-testing"
   ],
   "license": "MIT",
