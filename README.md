@@ -23,33 +23,87 @@ Every feature moves through five clear steps inside your AI harness — zero ter
 
 ---
 
-## Install & Update (Harness-First — No Terminal Needed)
+## Installation & Updates
 
-### Claude Desktop (Code Tab) & Claude Code
+Install directly inside your AI harness — no manual cloning required.
 
-Install and update directly inside your session or the Plugins tab:
+### DeepSeek Harness (`dsh`)
+
+**Recommended — Install from npm (enables automatic update checks & 1-click updates in the DSH Plugins page):**
+
+1. Open the **Plugins** page in DeepSeek Harness and click **Add plugin**.
+2. Enter **`dsh-spec-test-gate`** and click **Install**.
+3. Once enabled, invoke `/stg-init`, `/stg-config`, `/stg-info`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, and `/stg-clean` directly in any project session (`lib/index.js` loads `core/` dynamically at runtime).
+
+Or install from your terminal via the DSH CLI:
+
+```bash
+dsh plugin --profile web add dsh-spec-test-gate
+```
+
+- **Updating:** Open the **Plugins** page and refresh — DSH checks npm automatically, displays an **Update available** badge for newer releases, and lets you upgrade with one click.
+- **Migrating from an older GitHub URL install:** DSH does not check for updates on GitHub-URL installs (`github:Mohammad-Bagher-Hosseini/STG-workflow`). Remove the old GitHub copy once from the **Plugins** page, then reinstall **`dsh-spec-test-gate`** so all future releases update in one click.
+- **GitHub URL fallback (manual updates only):** If you cannot reach npm, you can still install `github:Mohammad-Bagher-Hosseini/STG-workflow`, but you will need to uninstall and reinstall it manually for each new version.
+
+### Claude Code (Terminal CLI & Desktop App)
+
+#### Claude Code Terminal (CLI)
+
+Install from inside a `claude` session:
 
 ```text
 /plugin marketplace add Mohammad-Bagher-Hosseini/STG-workflow
 /plugin install spec-test-gate@spec-test-gate-marketplace
 ```
 
-To update later inside Claude:
+Or directly from your shell:
+
+```bash
+claude plugin marketplace add Mohammad-Bagher-Hosseini/STG-workflow
+claude plugin install spec-test-gate@spec-test-gate-marketplace
+```
+
+To update later (in-session or from your shell):
 
 ```text
 /plugin marketplace update spec-test-gate-marketplace
 /plugin update spec-test-gate@spec-test-gate-marketplace
 ```
 
-Then inside your project run `/spec-test-gate:stg-init --check` (or `--migrate`) to inspect health, view a plain-language summary of your setup, or upgrade `.agents/stg/` without leaving the harness.
+```bash
+claude plugin marketplace update spec-test-gate-marketplace
+claude plugin update spec-test-gate@spec-test-gate-marketplace
+```
 
-### DeepSeek Harness (`dsh`)
+#### Claude Desktop (Code Tab)
 
-Add `github:Mohammad-Bagher-Hosseini/STG-workflow` from the **Plugins** page (or via `dsh plugin --profile web add github:Mohammad-Bagher-Hosseini/STG-workflow`), restart the harness, and use `/stg-init`, `/stg-config`, `/stg-info`, `/stg-mode`, `/stg`, `/stg-test`, `/stg-implement`, `/stg-audit`, `/stg-clean` directly. `lib/index.js` loads `core/manifest.json`, `core/**`, and `adapters/dsh/capabilities.md` dynamically at runtime.
+1. Open the **Code** tab in Claude Desktop.
+2. In a session (or via the **Plugins** menu), add the marketplace and install the plugin:
+
+```text
+/plugin marketplace add Mohammad-Bagher-Hosseini/STG-workflow
+/plugin install spec-test-gate@spec-test-gate-marketplace
+```
+
+3. To update later in Claude Desktop, run `/plugin marketplace update spec-test-gate-marketplace` followed by `/plugin update spec-test-gate@spec-test-gate-marketplace`.
+
+After installing or updating in either Claude Code CLI or Claude Desktop, run `/spec-test-gate:stg-init` (or `/spec-test-gate:stg-init --check` / `--migrate`) inside your target project to initialize or upgrade `.agents/stg/`.
 
 ### Google Antigravity (`agy`)
 
-Install `Mohammad-Bagher-Hosseini/STG-workflow` from the Antigravity Plugins manager (or via `agy plugin install Mohammad-Bagher-Hosseini/STG-workflow`) and invoke the synced phase skills directly in your workspace.
+**Antigravity UI (Plugins Manager):**
+
+1. Open the **Plugins** manager in Google Antigravity.
+2. Install **`Mohammad-Bagher-Hosseini/STG-workflow`** (loads `plugins/spec-test-gate/.antigravity-plugin/plugin.json` with all synced phase skills, agents, and templates).
+3. Run `/stg-init` inside your workspace to configure `.agents/stg/`.
+
+**Antigravity Terminal (CLI):**
+
+```bash
+agy plugin install Mohammad-Bagher-Hosseini/STG-workflow
+```
+
+- **Updating:** Update from the Antigravity **Plugins** manager or re-run `agy plugin install Mohammad-Bagher-Hosseini/STG-workflow`, then run `/stg-init --check` (or `--migrate`) in your project.
 
 ---
 
@@ -102,11 +156,13 @@ Ask `/stg-info <your question>` inside your harness or see the complete referenc
 For CI, scripting, or managing multiple hosts from one command (completely optional — regular users do everything inside their harness):
 
 ```bash
-npx github:Mohammad-Bagher-Hosseini/STG-workflow install
-npx github:Mohammad-Bagher-Hosseini/STG-workflow update --project --check
-npx github:Mohammad-Bagher-Hosseini/STG-workflow init
-npx github:Mohammad-Bagher-Hosseini/STG-workflow doctor
+npx dsh-spec-test-gate install
+npx dsh-spec-test-gate update --project --check
+npx dsh-spec-test-gate init
+npx dsh-spec-test-gate doctor
 ```
+
+(You can also substitute `github:Mohammad-Bagher-Hosseini/STG-workflow` in place of `dsh-spec-test-gate`.)
 
 ---
 
@@ -138,6 +194,8 @@ plugins/spec-test-gate/          # Synced Claude Code & Google Antigravity plugi
 npm run sync
 npm run sync:check
 ```
+
+**Publishing to npm (DSH Auto-Updates):** Publishing a GitHub Release (e.g. tag `v2.2.2` matching `package.json` and `core/manifest.json`) automatically triggers `.github/workflows/publish.yml` to verify adapter sync, syntax, and version alignment before publishing `dsh-spec-test-gate` to npm with provenance.
 
 ## License
 
